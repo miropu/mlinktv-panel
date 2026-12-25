@@ -86,6 +86,7 @@ def _ensure_tables():
             ip_addr TEXT,
             version TEXT DEFAULT '1.0',
             license_status TEXT DEFAULT 'unknown',
+            expires_at TEXT DEFAULT '',
             last_seen TEXT,
             pending_license_key TEXT DEFAULT ''
         )
@@ -407,20 +408,22 @@ def api_telemetry_heartbeat():
     host = (data.get("hostname") or "").strip()
     ver = (data.get("version") or "1.0").strip()
     lic_status = (data.get("license_status") or "unknown").strip()
+    exp_at = (data.get("expires_at") or "").strip()
     ip_addr = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For") or request.remote_addr or ""
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     conn = _db()
     conn.execute("""
-        INSERT INTO installations (machine_id, hostname, ip_addr, version, license_status, last_seen)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO installations (machine_id, hostname, ip_addr, version, license_status, expires_at, last_seen)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(machine_id) DO UPDATE SET
             hostname=excluded.hostname,
             ip_addr=excluded.ip_addr,
             version=excluded.version,
             license_status=excluded.license_status,
+            expires_at=excluded.expires_at,
             last_seen=excluded.last_seen
-    """, (mid, host, ip_addr, ver, lic_status, now))
+    """, (mid, host, ip_addr, ver, lic_status, exp_at, now))
     row = conn.execute("SELECT pending_license_key FROM installations WHERE machine_id = ?", (mid,)).fetchone()
     pending_key = row["pending_license_key"] if row and row["pending_license_key"] else ""
     if pending_key:
@@ -455,7 +458,7 @@ def admin_installations():
             <input type="text" name="license_key" placeholder="Ključ licence" required style="padding:4px 8px;background:#222;color:#fff;border:1px solid #444;border-radius:4px;width:140px;">
             <button type="submit" style="padding:4px 10px;background:#ea580c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">Aktiviraj</button>
         </form>"""
-        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['last_seen']}</td><td>{badge}</td><td>{form_html}</td></tr>"
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>{r['last_seen']}</td><td>{badge}</td><td>{form_html}</td></tr>"
 
     return f"""
     <html><head><meta charset="utf-8"><title>Instalacije</title>
@@ -463,7 +466,7 @@ def admin_installations():
     </head><body>
     <a href="/admin">← Natrag na panel</a>
     <h2>Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
-    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Zadnji ping</th><th>Status</th><th>Daljinska aktivacija</th></tr>
+    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Vrijedi do</th><th>Zadnji ping</th><th>Status</th><th>Daljinska aktivacija</th></tr>
     {html_rows or '<tr><td colspan="6">Još nema zabilježenih instalacija.</td></tr>'}
     </table></body></html>
     """
@@ -498,7 +501,8 @@ def _send_heartbeat_loop():
                     "machine_id": get_machine_id(),
                     "hostname": socket.gethostname(),
                     "version": "1.0",
-                    "license_status": lic.get("status", "unknown")
+                    "license_status": lic.get("status", "unknown"),
+                    "expires_at": lic.get("expires_at", "")
                 }).encode()
                 req = urllib.request.Request(
                     f"{LICENSE_SERVER_URL.rstrip('/')}/api/telemetry/heartbeat",
