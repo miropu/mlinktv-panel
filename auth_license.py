@@ -521,7 +521,16 @@ def _send_heartbeat_loop():
                             data=act_payload,
                             headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
                         )
-                        urllib.request.urlopen(act_req, timeout=10).read()
+                        act_raw = urllib.request.urlopen(act_req, timeout=10).read().decode("utf-8", errors="ignore")
+                        act_resp = json.loads(act_raw)
+                        if act_resp.get("ok") and act_resp.get("expires_at"):
+                            conn_l = _db()
+                            conn_l.execute(
+                                "UPDATE license SET status='active', expires_at=?, license_key=? WHERE id=1",
+                                (act_resp["expires_at"], act_key)
+                            )
+                            conn_l.commit()
+                            conn_l.close()
                 except Exception:
                     pass
         except Exception:
