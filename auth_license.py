@@ -597,38 +597,120 @@ def admin_messages_page():
         conn.execute("ALTER TABLE license_requests ADD COLUMN is_read INTEGER DEFAULT 0")
     except Exception:
         pass
-    reqs = conn.execute("SELECT * FROM license_requests ORDER BY is_read ASC, id DESC").fetchall()
+    reqs = conn.execute("""
+        SELECT r.*,
+               i.ip_addr,
+               i.license_status,
+               i.expires_at,
+               i.last_seen
+        FROM license_requests r
+        LEFT JOIN installations i ON r.machine_id = i.machine_id
+        ORDER BY COALESCE(r.is_read, 0) ASC, r.id DESC
+    """).fetchall()
     conn.close()
 
     rows_html = ""
     for rq in reqs:
         is_read = rq["is_read"] if "is_read" in rq.keys() and rq["is_read"] is not None else 0
-        status_badge = '<span style="color:#4ade80;font-weight:bold;">Pročitano</span>' if is_read else '<span style="background:#ef4444;color:#fff;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold;">NOVA</span>'
-        read_btn = "" if is_read else f'<form method="post" action="/admin/messages/read/{rq["id"]}" style="display:inline;margin-right:6px;"><button type="submit" style="padding:4px 8px;background:#16a34a;color:#fff;border:none;border-radius:4px;cursor:pointer;">Označi pročitano</button></form>'
-        del_btn = f'<form method="post" action="/admin/messages/del/{rq["id"]}" style="display:inline;"><button type="submit" style="padding:4px 8px;background:#dc2626;color:#fff;border:none;border-radius:4px;cursor:pointer;">Obriši</button></form>'
-        rows_html += f"<tr><td>{status_badge}</td><td>{rq['created_at']}</td><td>{rq['hostname']}</td><td><code>{rq['machine_id'][:12]}...</code></td><td>{rq['contact']}</td><td>{rq['message']}</td><td>{read_btn}{del_btn}</td></tr>"
+        status_badge = (
+            '<span style="color:#16a34a;font-weight:600;font-size:12px;">Pročitano</span>'
+            if is_read else
+            '<span style="background:#ef4444;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">NOVA</span>'
+        )
+        mid = rq["machine_id"] or "-"
+        ip_addr = rq["ip_addr"] or "-"
+        lic_status = (rq["license_status"] or "nepoznato").upper()
+        exp_at = rq["expires_at"] or "-"
+        last_seen = rq["last_seen"] or "-"
+
+        if lic_status in ("ACTIVE", "UNLIMITED"):
+            lic_color = "#16a34a"
+        elif lic_status == "DEMO":
+            lic_color = "#d97706"
+        else:
+            lic_color = "#64748b"
+
+        read_btn = (
+            "" if is_read else
+            f'<form method="post" action="/admin/messages/read/{rq["id"]}" style="display:inline;margin-right:4px;">'
+            f'<button type="submit" style="padding:5px 10px;background:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">Pročitano</button></form>'
+        )
+        del_btn = (
+            f'<form method="post" action="/admin/messages/del/{rq["id"]}" style="display:inline;">'
+            f'<button type="submit" style="padding:5px 10px;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">Obriši</button></form>'
+        )
+        rows_html += f"""
+        <tr>
+            <td>{status_badge}</td>
+            <td style="white-space:nowrap;">{rq['created_at']}</td>
+            <td>
+                <strong>{rq['hostname'] or '-'}</strong><br>
+                <span style="font-size:11px;color:#64748b;">IP: {ip_addr}</span>
+            </td>
+            <td>
+                <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;user-select:all;">{mid}</code>
+            </td>
+            <td>
+                <span style="color:{lic_color};font-weight:700;font-size:12px;">{lic_status}</span><br>
+                <span style="font-size:11px;color:#475569;">Vrijedi do: <b>{exp_at}</b></span><br>
+                <span style="font-size:10px;color:#94a3b8;">Ping: {last_seen}</span>
+            </td>
+            <td><strong>{rq['contact']}</strong></td>
+            <td style="max-width:260px;">{rq['message']}</td>
+            <td style="white-space:nowrap;">{read_btn}{del_btn}</td>
+        </tr>"""
 
     if not rows_html:
-        rows_html = '<tr><td colspan="7" style="color:#94a3b8;text-align:center;padding:20px;">Nema poruka klijenata.</td></tr>'
+        rows_html = '<tr><td colspan="8" style="color:#64748b;text-align:center;padding:24px;">Nema poruka klijenata.</td></tr>'
 
     return f"""<!doctype html>
-    <html><head><title>Komunikacija klijenata</title><meta charset="utf-8">
+    <html><head><title>Komunikacija klijenata — mLinkTV</title><meta charset="utf-8">
     <style>
-        body {{ font-family: sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }}
-        a {{ color: #ea580c; text-decoration: none; font-weight: bold; }}
-        table {{ width: 100%; border-collapse: collapse; margin-top: 16px; background: #1e293b; border-radius: 8px; overflow: hidden; }}
-        th, td {{ padding: 12px; border-bottom: 1px solid #334155; text-align: left; font-size: 14px; }}
-        th {{ background: #0f172a; color: #94a3b8; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
+        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
+        .topbar a.orange {{ background: #ea580c; }}
+        .wrap {{ max-width: 1400px; margin: 24px auto; padding: 0 20px; }}
+        .card {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: hidden; }}
+        .card-header {{ padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
+        .card-header h2 {{ margin: 0; font-size: 18px; color: #0f172a; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; vertical-align: top; }}
+        th {{ background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }}
+        tr:hover td {{ background: #f8fafc; }}
     </style></head>
     <body>
-        <a href="/admin">← Natrag na panel</a>
-        <h2>📩 Komunikacija klijenata (Superadmin)</h2>
-        <table>
-            <tr><th>Status</th><th>Vrijeme</th><th>Hostname</th><th>Machine ID</th><th>Kontakt</th><th>Poruka</th><th>Akcije</th></tr>
-            {rows_html}
-        </table>
+        <div class="topbar">
+            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ea580c;">TV</span> — Komunikacija klijenata</div>
+            <div>
+                <a href="/admin">← Natrag na Panel</a>
+                <a href="/admin/installations" class="orange">📡 Instalacije (Licence)</a>
+            </div>
+        </div>
+        <div class="wrap">
+            <div class="card">
+                <div class="card-header">
+                    <h2>📩 Poruke i zahtjevi klijenata</h2>
+                    <span style="font-size:13px;color:#64748b;">Ukupno: {len(reqs)}</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table>
+                        <tr>
+                            <th>Status</th>
+                            <th>Vrijeme</th>
+                            <th>Klijent / IP</th>
+                            <th>Machine ID (puni)</th>
+                            <th>Trenutna licenca</th>
+                            <th>Kontakt</th>
+                            <th>Poruka</th>
+                            <th>Akcije</th>
+                        </tr>
+                        {rows_html}
+                    </table>
+                </div>
+            </div>
+        </div>
     </body></html>"""
-
 
 @auth_bp.route("/admin/messages/read/<int:req_id>", methods=["POST"])
 def mark_message_read(req_id):
