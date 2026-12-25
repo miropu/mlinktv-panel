@@ -525,6 +525,7 @@ def _send_heartbeat_loop():
                         act_resp = json.loads(act_raw)
                         if act_resp.get("ok") and act_resp.get("expires_at"):
                             conn_l = _db()
+                            conn_l.execute("INSERT OR IGNORE INTO license (id, status, expires_at, license_key) VALUES (1, 'demo', '', '')")
                             conn_l.execute(
                                 "UPDATE license SET status='active', expires_at=?, license_key=? WHERE id=1",
                                 (act_resp["expires_at"], act_key)
