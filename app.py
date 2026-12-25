@@ -1364,6 +1364,10 @@ def inject_unread_messages():
             cnt = 0
     return dict(unread_msg_count=cnt)
 
+
+from plex_hdhr import plex_bp
+app.register_blueprint(plex_bp)
+
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=8000, threaded=True)
