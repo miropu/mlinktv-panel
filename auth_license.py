@@ -580,6 +580,77 @@ def delete_license_request(req_id):
     conn.close()
     return redirect("/admin/installations")
 
+
+
+@auth_bp.route("/admin/messages")
+def admin_messages_page():
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS license_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_id TEXT, hostname TEXT, contact TEXT, message TEXT, created_at TEXT, is_read INTEGER DEFAULT 0
+        )
+    """)
+    try:
+        conn.execute("ALTER TABLE license_requests ADD COLUMN is_read INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    reqs = conn.execute("SELECT * FROM license_requests ORDER BY is_read ASC, id DESC").fetchall()
+    conn.close()
+
+    rows_html = ""
+    for rq in reqs:
+        is_read = rq["is_read"] if "is_read" in rq.keys() and rq["is_read"] is not None else 0
+        status_badge = '<span style="color:#4ade80;font-weight:bold;">Pročitano</span>' if is_read else '<span style="background:#ef4444;color:#fff;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold;">NOVA</span>'
+        read_btn = "" if is_read else f'<form method="post" action="/admin/messages/read/{rq["id"]}" style="display:inline;margin-right:6px;"><button type="submit" style="padding:4px 8px;background:#16a34a;color:#fff;border:none;border-radius:4px;cursor:pointer;">Označi pročitano</button></form>'
+        del_btn = f'<form method="post" action="/admin/messages/del/{rq["id"]}" style="display:inline;"><button type="submit" style="padding:4px 8px;background:#dc2626;color:#fff;border:none;border-radius:4px;cursor:pointer;">Obriši</button></form>'
+        rows_html += f"<tr><td>{status_badge}</td><td>{rq['created_at']}</td><td>{rq['hostname']}</td><td><code>{rq['machine_id'][:12]}...</code></td><td>{rq['contact']}</td><td>{rq['message']}</td><td>{read_btn}{del_btn}</td></tr>"
+
+    if not rows_html:
+        rows_html = '<tr><td colspan="7" style="color:#94a3b8;text-align:center;padding:20px;">Nema poruka klijenata.</td></tr>'
+
+    return f"""<!doctype html>
+    <html><head><title>Komunikacija klijenata</title><meta charset="utf-8">
+    <style>
+        body {{ font-family: sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }}
+        a {{ color: #ea580c; text-decoration: none; font-weight: bold; }}
+        table {{ width: 100%; border-collapse: collapse; margin-top: 16px; background: #1e293b; border-radius: 8px; overflow: hidden; }}
+        th, td {{ padding: 12px; border-bottom: 1px solid #334155; text-align: left; font-size: 14px; }}
+        th {{ background: #0f172a; color: #94a3b8; }}
+    </style></head>
+    <body>
+        <a href="/admin">← Natrag na panel</a>
+        <h2>📩 Komunikacija klijenata (Superadmin)</h2>
+        <table>
+            <tr><th>Status</th><th>Vrijeme</th><th>Hostname</th><th>Machine ID</th><th>Kontakt</th><th>Poruka</th><th>Akcije</th></tr>
+            {rows_html}
+        </table>
+    </body></html>"""
+
+
+@auth_bp.route("/admin/messages/read/<int:req_id>", methods=["POST"])
+def mark_message_read(req_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    conn.execute("UPDATE license_requests SET is_read = 1 WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+    return redirect("/admin/messages")
+
+
+@auth_bp.route("/admin/messages/del/<int:req_id>", methods=["POST"])
+def delete_message(req_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    conn.execute("DELETE FROM license_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+    return redirect("/admin/messages")
+
 def _send_heartbeat_loop():
     import time
     time.sleep(5)

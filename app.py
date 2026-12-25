@@ -451,6 +451,14 @@ TEMPLATE = """
   <button class="tab-btn" data-tab="radio" onclick="openTab('radio')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio ({{ radios|length }})</button>
   <button class="tab-btn" data-tab="settings" onclick="openTab('settings')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG / TMDB)</button>
   <a href="/admin/online" id="online-nav-btn" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-flex;align-items:center;gap:6px;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online (<span id="online-cnt">...</span>)</a>
+    {% if session.get("admin_role") == "superadmin" %}
+    <a href="/admin/messages" class="nav-item" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none;padding:10px 14px;margin-top:4px;border-radius:6px;color:#334155;font-weight:500;">
+        <span>📩 Komunikacija klijenata</span>
+        {% if unread_msg_count and unread_msg_count > 0 %}
+        <span style="background:#ef4444;color:#fff;font-size:11px;font-weight:bold;padding:2px 7px;border-radius:10px;">{{ unread_msg_count }}</span>
+        {% endif %}
+    </a>
+    {% endif %}
 </div>
 <div id="tab-users" class="tab-content card">
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Korisnici</h2>
@@ -1341,6 +1349,20 @@ def run_update():
         return {"ok": True, "message": "Panel je nadograđen! Servis se restarta za 2 sekunde..."}
     except Exception as e:
         return {"ok": False, "error": str(e)}, 500
+
+
+@app.context_processor
+def inject_unread_messages():
+    cnt = 0
+    if session.get("admin_role") == "superadmin":
+        try:
+            conn_m = sqlite3.connect("/opt/iptvpanel/panel.db")
+            row_m = conn_m.execute("SELECT COUNT(*) FROM license_requests WHERE COALESCE(is_read, 0) = 0").fetchone()
+            cnt = row_m[0] if row_m else 0
+            conn_m.close()
+        except Exception:
+            cnt = 0
+    return dict(unread_msg_count=cnt)
 
 if __name__ == "__main__":
     init_db()
