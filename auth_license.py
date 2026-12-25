@@ -78,6 +78,18 @@ def _ensure_tables():
             ("admin", "scrypt:32768:8:1$ikcvscijJ8Z3JYq3$8b347ddd36bfc12d7d5ca2df09c28076a05852bd04f67c6fcd561242355d10ef72a8e909eea7d5f88b3a80aa007dd95d5830abf072c06d126188528a358c64a0", "admin")
         )
 
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS installations (
+            machine_id TEXT PRIMARY KEY,
+            hostname TEXT,
+            ip_addr TEXT,
+            version TEXT DEFAULT '1.0',
+            license_status TEXT DEFAULT 'unknown',
+            last_seen TEXT
+        )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -380,3 +392,92 @@ def activate_license():
     conn.commit()
     conn.close()
     return redirect(url_for("auth_bp.account_page", msg=msg))
+
+
+# --- TELEMETRIJA I PREGLED INSTALACIJA ---
+import threading
+
+@auth_bp.route("/api/telemetry/heartbeat", methods=["POST"])
+def api_telemetry_heartbeat():
+    data = request.get_json(silent=True) or {}
+    mid = (data.get("machine_id") or "").strip()
+    if not mid:
+        return jsonify({"ok": False}), 400
+    host = (data.get("hostname") or "").strip()
+    ver = (data.get("version") or "1.0").strip()
+    lic_status = (data.get("license_status") or "unknown").strip()
+    ip_addr = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For") or request.remote_addr or ""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    conn = _db()
+    conn.execute("""
+        INSERT INTO installations (machine_id, hostname, ip_addr, version, license_status, last_seen)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(machine_id) DO UPDATE SET
+            hostname=excluded.hostname,
+            ip_addr=excluded.ip_addr,
+            version=excluded.version,
+            license_status=excluded.license_status,
+            last_seen=excluded.last_seen
+    """, (mid, host, ip_addr, ver, lic_status, now))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+@auth_bp.route("/admin/installations")
+def admin_installations():
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    rows = conn.execute("SELECT * FROM installations ORDER BY last_seen DESC").fetchall()
+    conn.close()
+
+    now = datetime.now()
+    html_rows = ""
+    online_count = 0
+    for r in rows:
+        try:
+            dt = datetime.strptime(r["last_seen"], "%Y-%m-%d %H:%M:%S")
+            is_online = (now - dt).total_seconds() < 1200
+        except Exception:
+            is_online = False
+        if is_online:
+            online_count += 1
+        badge = '<span style="color:#16a34a;font-weight:bold;">● Online</span>' if is_online else '<span style="color:#9ca3af;">● Offline</span>'
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['last_seen']}</td><td>{badge}</td></tr>"
+
+    return f"""
+    <html><head><meta charset="utf-8"><title>Instalacije</title>
+    <style>body{{font-family:sans-serif;padding:24px;background:#111;color:#eee}}table{{width:100%;border-collapse:collapse;margin-top:16px}}th,td{{padding:10px;border-bottom:1px solid #333;text-align:left}}a{{color:#f97316}}</style>
+    </head><body>
+    <a href="/admin">← Natrag na panel</a>
+    <h2>Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
+    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Zadnji ping</th><th>Status</th></tr>
+    {html_rows or '<tr><td colspan="6">Još nema zabilježenih instalacija.</td></tr>'}
+    </table></body></html>
+    """
+
+def _send_heartbeat_loop():
+    import time
+    time.sleep(5)
+    while True:
+        try:
+            if LICENSE_SERVER_URL:
+                lic = get_license_info()
+                payload = json.dumps({
+                    "machine_id": get_machine_id(),
+                    "hostname": socket.gethostname(),
+                    "version": "1.0",
+                    "license_status": lic.get("status", "unknown")
+                }).encode()
+                req = urllib.request.Request(
+                    f"{LICENSE_SERVER_URL.rstrip('/')}/api/telemetry/heartbeat",
+                    data=payload,
+                    headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                )
+                urllib.request.urlopen(req, timeout=10).read()
+        except Exception:
+            pass
+        time.sleep(600)
+
+threading.Thread(target=_send_heartbeat_loop, daemon=True).start()
