@@ -1,0 +1,365 @@
+import hashlib
+import json
+import secrets
+import socket
+import sqlite3
+import urllib.request
+import urllib.error
+import uuid
+from datetime import datetime, timedelta
+from flask import Blueprint, request, redirect, url_for, session, render_template_string, jsonify
+from werkzeug.security import check_password_hash, generate_password_hash
+
+auth_bp = Blueprint("auth_bp", __name__)
+DB_PATH = "/opt/iptvpanel/panel.db"
+LICENSE_SECRET = "MLINKTV_MASTER_2026_SECRET"
+LICENSE_SERVER_URL = ""  # Na drugom računalu upiši npr: "http://192.168.1.31:8000"
+
+def _db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def get_machine_id():
+    return hashlib.sha256(f"{uuid.getnode()}-{socket.gethostname()}".encode()).hexdigest()[:16].upper()
+
+def _ensure_tables():
+    conn = _db()
+    conn.execute("""CREATE TABLE IF NOT EXISTS admins (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'admin',
+        created_by INTEGER,
+        active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS license (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        status TEXT NOT NULL DEFAULT 'demo',
+        license_key TEXT DEFAULT '',
+        demo_started TEXT,
+        expires_at TEXT
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS license_keys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key_code TEXT UNIQUE NOT NULL,
+        duration TEXT NOT NULL,
+        days INTEGER NOT NULL,
+        used INTEGER DEFAULT 0,
+        used_by TEXT DEFAULT '',
+        used_at TEXT DEFAULT '',
+        machine_id TEXT DEFAULT '',
+        hostname TEXT DEFAULT '',
+        client_ip TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )""")
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(license_keys)").fetchall()]
+    for col in ("machine_id", "hostname", "client_ip"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE license_keys ADD COLUMN {col} TEXT DEFAULT ''")
+    if conn.execute("SELECT COUNT(*) FROM license WHERE id=1").fetchone()[0] == 0:
+        now = datetime.now()
+        exp = now + timedelta(days=30)
+        conn.execute(
+            "INSERT INTO license (id, status, license_key, demo_started, expires_at) VALUES (1, 'demo', '', ?, ?)",
+            (now.strftime("%Y-%m-%d"), exp.strftime("%Y-%m-%d"))
+        )
+    conn.commit()
+    conn.close()
+
+_ensure_tables()
+
+def get_license_info():
+    conn = _db()
+    lic = conn.execute("SELECT * FROM license WHERE id=1").fetchone()
+    conn.close()
+    if not lic:
+        return {"valid": False, "status": "expired", "days_left": 0, "expires_at": "", "license_key": ""}
+    if lic["expires_at"] == "UNLIMITED":
+        return {"valid": True, "status": "unlimited", "days_left": "∞", "expires_at": "UNLIMITED", "license_key": lic["license_key"]}
+    today = datetime.now().date()
+    try:
+        exp = datetime.strptime(lic["expires_at"], "%Y-%m-%d").date()
+        days_left = (exp - today).days
+    except Exception:
+        days_left = -1
+    if lic["status"] == "active" and days_left >= 0:
+        return {"valid": True, "status": "active", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+    if lic["status"] == "demo" and days_left >= 0:
+        return {"valid": True, "status": "demo", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+    return {"valid": False, "status": "expired", "days_left": 0, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+
+def _redeem_key_local(key, admin_user, machine_id, hostname, client_ip):
+    conn = _db()
+    row = conn.execute("SELECT * FROM license_keys WHERE key_code=?", (key,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "Ključ nije pronađen u bazi.", None
+    if row["used"] == 1:
+        conn.close()
+        return False, f"Ključ je već iskorišten (uređaj: {row['machine_id'] or '-'}, IP: {row['client_ip'] or '-'}).", None
+    now = datetime.now()
+    exp_str = "UNLIMITED" if (row["days"] == 0 or row["duration"] == "unlimited") else (now + timedelta(days=row["days"])).strftime("%Y-%m-%d")
+    conn.execute(
+        "UPDATE license_keys SET used=1, used_by=?, used_at=?, machine_id=?, hostname=?, client_ip=? WHERE id=?",
+        (admin_user, now.strftime("%Y-%m-%d %H:%M"), machine_id, hostname, client_ip, row["id"])
+    )
+    conn.commit()
+    conn.close()
+    return True, f"Softver uspješno aktiviran! Vrijedi do: {exp_str}", exp_str
+
+LOGIN_TEMPLATE = """<!doctype html>
+<html lang="hr"><head><meta charset="utf-8"><title>Prijava — mLinkTV</title>
+<style>
+  body { background:#0f172a; color:#f8fafc; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
+  .box { background:#1e293b; border:1px solid #334155; padding:32px; border-radius:12px; width:340px; }
+  h1 { margin:0 0 18px 0; font-size:22px; }
+  input { width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc; }
+  button { width:100%; padding:10px; background:#f97316; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer; }
+  .err { background:#7f1d1d; color:#fecaca; padding:8px 10px; border-radius:6px; margin-bottom:12px; font-size:13px; }
+  .info { font-size:12px; color:#94a3b8; margin-top:14px; text-align:center; }
+</style></head><body><div class="box">
+  <h1>🔐 mLinkTV Prijava</h1>
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input name="username" placeholder="Korisničko ime" required autofocus>
+    <input name="password" type="password" placeholder="Lozinka" required>
+    <button type="submit">Prijavi se</button>
+  </form>
+  <div class="info">
+    {% if lic.status == 'unlimited' %}UNLIMITED licenca aktivna
+    {% elif lic.status == 'active' %}Licenca aktivna do: {{ lic.expires_at }}
+    {% elif lic.status == 'demo' %}DEMO verzija — preostalo {{ lic.days_left }} dana
+    {% else %}DEMO istekao ({{ lic.expires_at }}) — prijava samo za superadmina{% endif %}
+  </div>
+</div></body></html>"""
+
+LICENSE_TEMPLATE = """<!doctype html>
+<html lang="hr"><head><meta charset="utf-8"><title>Licenca i Admini — mLinkTV</title>
+<style>
+  body { background:#0f172a; color:#f8fafc; font-family:system-ui,sans-serif; max-width:960px; margin:30px auto; padding:0 16px; }
+  .card { background:#1e293b; border:1px solid #334155; padding:20px; border-radius:10px; margin-bottom:18px; }
+  h2 { margin-top:0; }
+  input, select { padding:8px 10px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc; margin-right:6px; }
+  button, .btn { padding:8px 14px; background:#f97316; color:#fff; border:none; border-radius:6px; cursor:pointer; text-decoration:none; font-size:13px; font-weight:bold; }
+  .btn-gray { background:#475569; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:13px; }
+  .msg { background:#065f46; color:#a7f3d0; padding:8px 12px; border-radius:6px; margin-bottom:12px; }
+  .err { background:#7f1d1d; color:#fecaca; padding:8px 12px; border-radius:6px; margin-bottom:12px; }
+</style></head><body>
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+  <h1 style="margin:0;">⚙️ Računi i Licenca</h1>
+  <div>
+    <a class="btn btn-gray" href="/admin">← Natrag na Panel</a>
+    <a class="btn btn-gray" href="/logout">Odjava ({{ session.get('admin_user') }})</a>
+  </div>
+</div>
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% if err %}<div class="err">{{ err }}</div>{% endif %}
+<div class="card">
+  <h2>🔑 Promjena vlastite lozinke</h2>
+  <form method="post" action="/admin/account/password">
+    <input type="password" name="old_password" placeholder="Trenutna lozinka" required>
+    <input type="password" name="new_password" placeholder="Nova lozinka" required>
+    <button type="submit">Promijeni lozinku</button>
+  </form>
+</div>
+<div class="card">
+  <h2>🛡️ Aktivacija licence</h2>
+  <p>Status: <b>{{ lic.status|upper }}</b> | Vrijedi do: <b>{{ lic.expires_at }}</b> | Preostalo dana: <b>{{ lic.days_left }}</b> | Machine ID: <code>{{ machine_id }}</code></p>
+  <form method="post" action="/admin/license/activate">
+    <input type="text" name="license_key" placeholder="MLINK-1Y-XXXXXXXX-XXXXXXXX" style="width:65%;" required>
+    <button type="submit">Aktiviraj softver</button>
+  </form>
+</div>
+{% if session.get('admin_role') == 'superadmin' %}
+<div class="card">
+  <h2>🔑 Generiranje i baza licencnih ključeva (Superadmin)</h2>
+  <form method="post" action="/admin/license/generate_batch" style="margin-bottom:14px;">
+    <button type="submit">➕ Generiraj po 20 ključeva za sve vrste (100 kom)</button>
+  </form>
+  <div style="max-height:360px; overflow-y:auto; border:1px solid #334155; border-radius:6px;">
+    <table>
+      <tr><th>ID</th><th>Ključ</th><th>Vrsta</th><th>Status</th><th>Telemetrija</th></tr>
+      {% for k in keys %}
+      <tr>
+        <td>{{ k.id }}</td><td><code>{{ k.key_code }}</code></td><td>{{ k.duration }}</td>
+        <td>{% if k.used %}<span style="color:#f87171;">ISKORIŠTEN</span>{% else %}<span style="color:#4ade80;">SLOBODAN</span>{% endif %}</td>
+        <td style="font-size:12px; color:#94a3b8;">{% if k.used %}{{ k.machine_id }} | {{ k.client_ip }} | {{ k.used_by }} | {{ k.used_at }}{% else %}-{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="5" style="color:#94a3b8;">Nema još generiranih ključeva.</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+<div class="card">
+  <h2>👥 Upravljanje admin korisnicima (Superadmin)</h2>
+  <form method="post" action="/admin/admins/add" style="margin-bottom:12px;">
+    <input name="username" placeholder="Novi admin username" required>
+    <input name="password" type="password" placeholder="Lozinka" required>
+    <select name="role"><option value="admin">Admin</option><option value="superadmin">Superadmin</option></select>
+    <button type="submit">Dodaj admina</button>
+  </form>
+  <table>
+    <tr><th>ID</th><th>Korisničko ime</th><th>Uloga</th><th>Akcija</th></tr>
+    {% for a in admins %}
+    <tr>
+      <td>{{ a.id }}</td><td>{{ a.username }}</td><td>{{ a.role }}</td>
+      <td>{% if a.id != session.get('admin_id') %}<a class="btn btn-gray" href="/admin/admins/del/{{ a.id }}" onclick="return confirm('Obrisati admina?')">Obriši</a>{% else %}<span style="color:#94a3b8;font-size:12px;">(trenutni)</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+</body></html>"""
+
+@auth_bp.route("/api/license/activate", methods=["POST"])
+def api_activate_license():
+    data = request.get_json(silent=True) or {}
+    key = (data.get("license_key") or "").strip().upper()
+    admin_user = data.get("admin_user") or "remote"
+    machine_id = data.get("machine_id") or "unknown"
+    hostname = data.get("hostname") or "unknown"
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    ok, msg, exp_str = _redeem_key_local(key, admin_user, machine_id, hostname, client_ip)
+    return jsonify({"ok": ok, "message": msg, "expires_at": exp_str}), (200 if ok else 400)
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+def login():
+    lic = get_license_info()
+    error = None
+    if request.method == "POST":
+        u = request.form.get("username", "").strip()
+        pw = request.form.get("password", "")
+        conn = _db()
+        row = conn.execute("SELECT * FROM admins WHERE username=? AND active=1", (u,)).fetchone()
+        conn.close()
+        if not row or not check_password_hash(row["password_hash"], pw):
+            error = "Pogrešno korisničko ime ili lozinka."
+        elif not lic["valid"] and row["role"] != "superadmin":
+            error = "DEMO licenca je istekla. Prijaviti se može samo superadmin."
+        else:
+            session["admin_id"] = row["id"]
+            session["admin_user"] = row["username"]
+            session["admin_role"] = row["role"]
+            return redirect("/admin" if lic["valid"] else "/admin/account")
+    return render_template_string(LOGIN_TEMPLATE, error=error, lic=lic)
+
+@auth_bp.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/login")
+
+@auth_bp.route("/admin/account")
+def account_page():
+    if "admin_id" not in session:
+        return redirect("/login")
+    conn = _db()
+    admins = conn.execute("SELECT id, username, role FROM admins ORDER BY id ASC").fetchall()
+    keys = conn.execute("SELECT * FROM license_keys ORDER BY used ASC, duration ASC, id DESC LIMIT 200").fetchall() if session.get("admin_role") == "superadmin" else []
+    conn.close()
+    return render_template_string(
+        LICENSE_TEMPLATE, lic=get_license_info(), admins=admins, keys=keys,
+        machine_id=get_machine_id(), msg=request.args.get("msg"), err=request.args.get("err")
+    )
+
+@auth_bp.route("/admin/account/password", methods=["POST"])
+def change_password():
+    if "admin_id" not in session:
+        return redirect("/login")
+    old_pw = request.form.get("old_password", "")
+    new_pw = request.form.get("new_password", "")
+    conn = _db()
+    row = conn.execute("SELECT * FROM admins WHERE id=?", (session["admin_id"],)).fetchone()
+    if not row or not check_password_hash(row["password_hash"], old_pw):
+        conn.close()
+        return redirect(url_for("auth_bp.account_page", err="Trenutna lozinka nije točna."))
+    conn.execute("UPDATE admins SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), session["admin_id"]))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("auth_bp.account_page", msg="Lozinka uspješno promijenjena."))
+
+@auth_bp.route("/admin/admins/add", methods=["POST"])
+def add_admin():
+    if session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    u = request.form.get("username", "").strip()
+    pw = request.form.get("password", "")
+    role = request.form.get("role", "admin")
+    if role not in ("admin", "superadmin"):
+        role = "admin"
+    conn = _db()
+    try:
+        conn.execute(
+            "INSERT INTO admins (username, password_hash, role, created_by, active) VALUES (?, ?, ?, ?, 1)",
+            (u, generate_password_hash(pw), role, session.get("admin_id"))
+        )
+        conn.commit()
+        msg, err = f"Admin '{u}' uspješno dodan.", None
+    except sqlite3.IntegrityError:
+        msg, err = None, f"Korisničko ime '{u}' već postoji."
+    conn.close()
+    return redirect(url_for("auth_bp.account_page", msg=msg, err=err))
+
+@auth_bp.route("/admin/admins/del/<int:aid>")
+def del_admin(aid):
+    if session.get("admin_role") != "superadmin" or aid == session.get("admin_id"):
+        return redirect("/admin/account")
+    conn = _db()
+    conn.execute("DELETE FROM admins WHERE id=?", (aid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("auth_bp.account_page", msg="Admin obrisan."))
+
+@auth_bp.route("/admin/license/generate_batch", methods=["POST"])
+def generate_batch():
+    if session.get("admin_role") != "superadmin":
+        return redirect("/admin/account")
+    specs = [("30d", 30), ("1y", 365), ("3y", 1095), ("5y", 1825), ("unlimited", 0)]
+    conn = _db()
+    added = 0
+    for dur, days in specs:
+        for _ in range(20):
+            code = f"MLINK-{dur.upper()}-{secrets.token_hex(4).upper()}-{secrets.token_hex(4).upper()}"
+            try:
+                conn.execute("INSERT INTO license_keys (key_code, duration, days, used) VALUES (?, ?, ?, 0)", (code, dur, days))
+                added += 1
+            except Exception:
+                pass
+    conn.commit()
+    conn.close()
+    return redirect(url_for("auth_bp.account_page", msg=f"Uspješno generirano {added} novih ključeva!"))
+
+@auth_bp.route("/admin/license/activate", methods=["POST"])
+def activate_license():
+    if "admin_id" not in session:
+        return redirect("/login")
+    key = request.form.get("license_key", "").strip().upper()
+    mid, host = get_machine_id(), socket.gethostname()
+    user = session.get("admin_user", "admin")
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    if LICENSE_SERVER_URL:
+        payload = json.dumps({"license_key": key, "admin_user": user, "machine_id": mid, "hostname": host}).encode()
+        req = urllib.request.Request(
+            f"{LICENSE_SERVER_URL.rstrip('/')}/api/license/activate",
+            data=payload, headers={"Content-Type": "application/json"}, method="POST"
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode())
+                ok, msg, exp_str = data.get("ok"), data.get("message", ""), data.get("expires_at")
+        except urllib.error.HTTPError as e:
+            data = json.loads(e.read().decode())
+            return redirect(url_for("auth_bp.account_page", err=data.get("message", "Ključ odbijen.")))
+        except Exception as e:
+            return redirect(url_for("auth_bp.account_page", err=f"Greška pri spajanju na licencni server: {e}"))
+    else:
+        ok, msg, exp_str = _redeem_key_local(key, user, mid, host, client_ip)
+    if not ok:
+        return redirect(url_for("auth_bp.account_page", err=msg))
+    conn = _db()
+    conn.execute("UPDATE license SET status='active', license_key=?, expires_at=? WHERE id=1", (key, exp_str))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("auth_bp.account_page", msg=msg))

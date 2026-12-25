@@ -1,0 +1,1157 @@
+import sqlite3
+from datetime import datetime
+from flask import jsonify, Flask, request, redirect, Response, render_template_string, url_for, abort
+import requests
+
+app = Flask(__name__)
+DB = "/opt/iptvpanel/panel.db"
+
+
+def get_next_channel_number(conn):
+    used = {r["number"] for r in conn.execute("SELECT number FROM channels WHERE number IS NOT NULL AND number > 0").fetchall()}
+    n = 1
+    while n in used:
+        n += 1
+    return n
+
+def get_db():
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY, value TEXT
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE,
+        password TEXT,
+        active INTEGER DEFAULT 1,
+        expires TEXT,
+        last_ip TEXT,
+        last_seen TEXT
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT,
+        grp TEXT,
+        url TEXT,
+        backup_url TEXT,
+        logo TEXT,
+        tvg_id TEXT,
+        use_backup INTEGER DEFAULT 0
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS vod (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT,
+        grp TEXT,
+        url TEXT,
+        poster TEXT
+    )""")
+    c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('epg_url', '')")
+    c.execute("INSERT OR IGNORE INTO users (username, password, active, expires) VALUES ('test', '1234', 1, '2027-12-31')")
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN allowed_groups TEXT DEFAULT ''")
+    except Exception:
+        pass
+    conn.commit()
+    conn.close()
+
+def check_user(username, password):
+    conn = get_db()
+    u = conn.execute("SELECT * FROM users WHERE username=? AND password=?", (username, password)).fetchone()
+    if not u or u["active"] == 0:
+        conn.close()
+        return None
+    if u["expires"] and u["expires"] != "unlimited" and datetime.now().strftime("%Y-%m-%d") > u["expires"]:
+        conn.close()
+        return None
+    conn.execute("UPDATE users SET last_ip=?, last_seen=? WHERE id=?",
+                 (request.remote_addr, datetime.now().strftime("%Y-%m-%d %H:%M"), u["id"]))
+    conn.commit()
+    conn.close()
+    return u
+
+def pick_working_url(primary, backup, force_backup=0):
+    if force_backup and backup:
+        return backup
+    if not backup:
+        return primary
+    try:
+        r = requests.head(primary, timeout=2, allow_redirects=True)
+        if r.status_code < 400:
+            return primary
+    except Exception:
+        pass
+    return backup
+
+# ---------------- JAVNE RUTE (M3U + 302 REDIRECT) ----------------
+
+@app.route("/playlist.m3u")
+def playlist():
+    user = request.args.get("user", "")
+    pw = request.args.get("pass", "")
+    if not check_user(user, pw):
+        abort(403, "Pristup odbijen ili je račun istekao.")
+
+    conn = get_db()
+    epg = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()["value"]
+    tk = conn.execute("SELECT value FROM settings WHERE key='tmdb_api_key'").fetchone()
+    tmdb_key = tk["value"] if tk else ""
+    channels = conn.execute("SELECT * FROM channels WHERE enabled=1 OR enabled IS NULL ORDER BY CAST(number AS INTEGER) ASC, grp, name").fetchall()
+    next_channel_num = get_next_channel_number(conn)
+    vods = conn.execute("SELECT * FROM vod ORDER BY grp, title").fetchall()
+    conn.close()
+
+    base = request.host_url.rstrip("/")
+    header = f'#EXTM3U x-tvg-url="{epg}"' if epg else "#EXTM3U"
+    lines = [header]
+
+    for ch in channels:
+        lines.append(
+            f'#EXTINF:-1 tvg-chno="{ch["number"] or 0}" tvg-id="{ch["tvg_id"] or ""}" tvg-logo="{ch["logo"] or ""}" group-title="{ch["grp"] or "Live TV"}",{ch["number"]}. {ch["name"]}'
+        )
+        lines.append(f"{base}/live/{ch['id']}?user={user}&pass={pw}")
+
+    for v in vods:
+        lines.append(
+            f'#EXTINF:-1 tvg-logo="{v["poster"] or ""}" group-title="VOD - {v["grp"] or "Filmovi"}",{v["title"]}'
+        )
+        lines.append(f"{base}/vod/{v['id']}?user={user}&pass={pw}")
+
+    return Response("\n".join(lines), mimetype="audio/x-mpegurl")
+
+@app.route("/live/<int:cid>")
+def live_redirect(cid):
+    user = request.args.get("user", "")
+    pw = request.args.get("pass", "")
+    if not check_user(user, pw):
+        abort(403, "Pristup odbijen.")
+    conn = get_db()
+    ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+    conn.close()
+    if not ch:
+        abort(404, "Kanal nije pronađen.")
+    target = pick_working_url(ch["url"], ch["backup_url"], ch["use_backup"])
+    return redirect(target, code=302)
+
+@app.route("/vod/<int:vid>")
+def vod_redirect(vid):
+    user = request.args.get("user", "")
+    pw = request.args.get("pass", "")
+    if not check_user(user, pw):
+        abort(403, "Pristup odbijen.")
+    conn = get_db()
+    v = conn.execute("SELECT * FROM vod WHERE id=?", (vid,)).fetchone()
+    conn.close()
+    if not v:
+        abort(404, "Film nije pronađen.")
+    return redirect(v["url"], code=302)
+
+# ---------------- HTML PREDLOŠCI ----------------
+
+TEMPLATE = """
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>mLinkTV</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #eef1f5;
+    color: #1f2937;
+    margin: 0;
+    padding: 64px 24px 24px 244px;
+    min-height: 100vh;
+  }
+  /* Gornja tamnoplava traka (Ministra topbar) */
+  body > div:first-of-type {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    background: #1b2845;
+    color: #fff;
+    padding: 0 20px;
+    margin: 0 !important;
+    z-index: 1000;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+  }
+  body > div:first-of-type h1,
+  body > div:first-of-type a { color: #fff; }
+  h1, h2 { color: #1b2845; }
+  h2 { margin-top: 0; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 16px; }
+
+  /* Lijevi bočni izbornik (Ministra sidebar) */
+  .tabs {
+    position: fixed;
+    top: 52px; left: 0; bottom: 0;
+    width: 220px;
+    background: #f8f9fb;
+    border-right: 1px solid #d1d5db;
+    padding: 12px 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    z-index: 900;
+  }
+  .tab-btn, #online-nav-btn {
+    width: 100% !important;
+    text-align: left !important;
+    background: transparent !important;
+    color: #374151 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 12px 18px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    cursor: pointer;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s;
+  }
+  .tab-btn:hover, #online-nav-btn:hover { background: #e5e7eb !important; color: #111827 !important; }
+  .tab-btn.active {
+    background: #f5c542 !important;
+    color: #111827 !important;
+    font-weight: 700 !important;
+    border-left: 4px solid #d97706 !important;
+  }
+  #online-nav-btn {
+    margin-top: 8px;
+    border-top: 1px solid #e5e7eb !important;
+    color: #15803d !important;
+    font-weight: 600 !important;
+  }
+
+  /* Bijele kartice */
+  .card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    margin-bottom: 20px;
+  }
+
+  /* Forma i gumbi */
+  input[type="text"], input[type="password"], input[type="date"], input[type="url"], input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    background: #ffffff;
+    color: #111827;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.15); }
+  button, .btn {
+    border-radius: 4px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    text-decoration: none;
+    display: inline-block;
+  }
+  button[type="submit"], .btn-orange { background: #1b2845; color: #fff; }
+  button[type="submit"]:hover { background: #2c3e66; }
+  .btn-blue { background: #2563eb; color: #fff; }
+  .btn-red { background: #dc2626; color: #fff; }
+  .btn-green { background: #16a34a; color: #fff; }
+  .btn-gray { background: #64748b; color: #fff; }
+
+  /* Tablice (Ministra stil) */
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  th {
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 2px solid #cbd5e1;
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #e5e7eb;
+    vertical-align: middle;
+    color: #1f2937;
+  }
+  tr:hover td { background: #f8fafc; }
+  img.logo { height: 28px; vertical-align: middle; border-radius: 3px; background: #f1f5f9; padding: 2px; }
+  code { background: #f1f5f9; padding: 3px 6px; border-radius: 4px; color: #0369a1; font-size: 12px; }
+  .footer { text-align: center; color: #64748b; font-size: 12px; margin-top: 24px; }
+
+  /* Tamni div unutar forme za grupe -> prilagodi svijetloj temi */
+  div[style*="background:#0f172a"] {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+  }
+  .search-bar {
+    width: 280px;
+    max-width: 100%;
+    padding: 8px 12px;
+    margin: 6px 0 8px 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  /* Ministra klizni prekidač (Status toggle) */
+  .m-toggle {
+    display: inline-block;
+    width: 42px;
+    height: 22px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    position: relative;
+    vertical-align: middle;
+    transition: background 0.2s ease;
+    margin-right: 6px;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.15);
+  }
+  .m-toggle.on {
+    background: #67b168;
+  }
+  .m-toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    transition: transform 0.2s ease;
+  }
+  .m-toggle.on::after {
+    transform: translateX(20px);
+  }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+</style>
+</head>
+<body>
+<div style="display:flex; justify-content:space-between; align-items:center; margin:0 0 18px 0;">
+  <h1 style="display:flex; align-items:center; margin:0;"><img src="/static/logo.svg" alt="mLinkTV" style="height:56px; width:auto;"></h1>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span style="color:#94a3b8; font-size:13px;">👤 {{ session.get('admin_user', '') }}</span>
+    <a href="/admin/account" style="padding:7px 12px; background:#334155; color:#f8fafc; border-radius:6px; text-decoration:none; font-size:13px; font-weight:600;">🔐 Račun / Licenca</a>
+    <a href="/logout" style="padding:7px 14px; background:#dc2626; color:#fff; border-radius:6px; text-decoration:none; font-size:13px; font-weight:bold;">🚪 Odjava</a>
+  </div>
+</div>
+<div class="tabs">
+  <button class="tab-btn" data-tab="users" onclick="openTab('users')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Korisnici</button>
+  <button class="tab-btn" data-tab="live" onclick="openTab('live')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg> TV Kanali ({{ channels|length }})</button>
+  <button class="tab-btn" data-tab="vod" onclick="openTab('vod')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg> Videoteka ({{ vods|length }})</button>
+  <button class="tab-btn" data-tab="radio" onclick="openTab('radio')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio ({{ radios|length }})</button>
+  <button class="tab-btn" data-tab="settings" onclick="openTab('settings')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG / TMDB)</button>
+  <a href="/admin/online" id="online-nav-btn" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-flex;align-items:center;gap:6px;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online (<span id="online-cnt">...</span>)</a>
+</div>
+<div id="tab-users" class="tab-content card">
+  <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Korisnici</h2>
+  <form method="post" action="/admin/user/add">
+    <input name="username" placeholder="Korisničko ime (prazno za STB)">
+    <input name="password" placeholder="Lozinka (prazno za STB)">
+    <input name="mac" placeholder="MAC (npr. 00:1A:79:12:34:56)">
+    <input type="date" name="expires" value="2027-12-31" required>
+    <div style="width:100%; margin:10px 0; padding:10px; background:#0f172a; border:1px solid #334155; border-radius:6px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+      <span style="color:#94a3b8; font-size:13px; font-weight:bold;">Dozvoljene grupe:</span>
+      <button type="button" onclick="toggleAddCats(true)" style="padding:3px 8px; font-size:12px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer;">Sve</button>
+      <button type="button" onclick="toggleAddCats(false)" style="padding:3px 8px; font-size:12px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;">Ništa</button>
+      {% for cat in categories %}
+      <label style="cursor:pointer; font-size:13px; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" class="add-cat-cb" name="allowed_categories" value="{{ cat.name }}" checked> {{ cat.name }}
+      </label>
+      {% endfor %}
+      <span style="color:#475569;">|</span>
+      <label style="cursor:pointer; font-size:13px; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" name="allow_radio" value="1" checked> Radio
+      </label>
+      <label style="cursor:pointer; font-size:13px; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" name="allow_vod" value="1" checked> VOD
+      </label>
+    </div>
+    <script>
+    function toggleAddCats(state) {
+      document.querySelectorAll('.add-cat-cb').forEach(function(cb) { cb.checked = state; });
+    }
+    </script>
+    <button type="submit">Dodaj korisnika</button>
+  </form>
+  <table>
+    <tr><th>Korisnik</th><th>Lozinka</th><th>MAC</th><th>Ističe</th><th>Status</th><th>Zadnji IP</th><th>M3U / Portal Link</th><th>Akcije</th></tr>
+    {% for u in users %}
+    <tr>
+      <td><b>{{ u.username }}</b></td><td>{{ u.password }}</td><td><code>{{ u.mac or "-" }}</code></td><td>{{ u.expires }}</td>
+      <td>{% if u.active %}<span style="color:#4ade80;">● AKTIVAN</span>{% else %}<span style="color:#f87171;">● BLOKIRAN</span>{% endif %}</td>
+      <td>{{ u.last_ip or '-' }} <small>{{ u.last_seen or '' }}</small></td>
+      <td><code>{{ base }}/playlist.m3u?user={{ u.username }}&pass={{ u.password }}</code><br><small style="color:#9ca3af;">Portal: <code>{{ base }}/stalker_portal/c/</code></small></td>
+      <td>
+        <a class="m-toggle {% if u.active %}on{% endif %}" href="/admin/user/toggle/{{ u.id }}" title="{% if u.active %}Aktivan (klikni za blokadu){% else %}Blokiran (klikni za aktivaciju){% endif %}"></a>
+        <a class="btn btn-blue" href="/admin/user/edit/{{ u.id }}">Uredi</a>
+        <a class="btn btn-gray" href="/admin/user/del/{{ u.id }}">Obriši</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div id="tab-live" class="tab-content card">
+  <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg> TV Kanali (Live TV)</h2>
+  <form method="post" action="/admin/channel/add">
+    <input name="number" type="number" placeholder="Br." style="width:70px;" value="{{ next_channel_num }}">
+    <input name="name" placeholder="Ime kanala" required>
+    <select name="grp" style="padding:8px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc;">
+      {% for cat in categories %}
+      <option value="{{ cat.name }}">{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+    <input name="url" placeholder="Glavni izvor (URL)" required style="width:28%;">
+    <input name="backup_url" placeholder="Backup izvor (URL)" style="width:28%;">
+    <input name="logo" placeholder="Logo URL">
+    <input name="tvg_id" placeholder="EPG tvg-id">
+    <button type="submit">Dodaj kanal</button>
+  </form>
+  <table>
+    <tr><th>Br.</th><th>Logo</th><th>Ime</th><th>Grupa</th><th>EPG ID</th><th>Aktivni izvor</th><th>Akcije</th></tr>
+    {% for ch in channels %}
+    <tr>
+      <td>{{ ch.number }}</td>
+      <td>{% if ch.logo %}<img class="logo" src="{{ ch.logo }}">{% endif %}</td>
+      <td><b>{{ ch.name }}</b></td><td>{{ ch.grp }}</td><td>{{ ch.tvg_id or '-' }}</td>
+      <td>{% if ch.use_backup %}<span style="color:#facc15;">BACKUP</span>{% else %}<span style="color:#4ade80;">GLAVNI</span>{% endif %}{% if ch.backup_url %}<br><small>(ima backup)</small>{% endif %}</td>
+      <td>
+        {% if ch.backup_url %}<a class="btn btn-gray" href="/admin/channel/backup/{{ ch.id }}">Prebaci izvor</a>{% endif %}
+        <a class="btn btn-blue" href="/admin/channel/edit/{{ ch.id }}">Uredi</a><a class="m-toggle {% if ch.enabled is none or ch.enabled == 1 %}on{% endif %}" href="/admin/channel/toggle/{{ ch.id }}" title="{% if ch.enabled is none or ch.enabled == 1 %}Aktivan (klikni za gašenje){% else %}Ugašen (klikni za paljenje){% endif %}" style="margin-left:4px;"></a>
+        <a class="btn btn-red" href="/admin/channel/del/{{ ch.id }}">Obriši</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div id="tab-vod" class="tab-content card">
+  <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg> Videoteka (VOD)</h2>
+  <form method="post" action="/admin/vod/add">
+    <input id="vod_title" name="title" placeholder="Naziv filma" required>
+    <button type="button" onclick="fetchTMDB()" style="background:#0ea5e9;">🔍 Povuci s TMDB</button>
+    <input id="vod_grp" name="grp" placeholder="Kategorija" value="Filmovi">
+    <input name="url" placeholder="URL videa (.mp4/.mkv/.m3u8)" required style="width:30%;">
+    <input id="vod_poster" name="poster" placeholder="Poster / Logo URL">
+    <input id="vod_overview" name="overview" placeholder="Opis filma" style="width:45%;">
+    <button type="submit">Dodaj film</button>
+  </form>
+  <table>
+    <tr><th>Poster</th><th>Naziv</th><th>Kategorija</th><th>Uzrast</th><th>Akcije</th></tr>
+    {% for v in vods %}
+    <tr>
+      <td>{% if v.poster %}<img class="logo" src="{{ v.poster }}">{% endif %}</td>
+      <td><b>{{ v.title }}</b></td><td>{{ v.grp }}</td><td>{% if v.age_rating %}<span style="background:#334155;color:#f8fafc;padding:2px 8px;border-radius:4px;font-size:12px;">{{ v.age_rating }}</span>{% else %}-{% endif %}</td>
+      <td><a class="btn btn-blue" href="/admin/vod/edit/{{ v.id }}">Uredi</a> <a class="btn btn-red" href="/admin/vod/del/{{ v.id }}">Obriši</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div id="tab-radio" class="tab-content card">
+  <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio kanali</h2>
+  <form method="post" action="/admin/radio/add" style="margin-bottom:14px;">
+    <input name="number" value="{{ next_channel_num }}" type="number" placeholder="Br." style="width:70px;">
+    <input name="name" placeholder="Naziv radio postaje" required>
+    <input name="url" placeholder="Stream URL (http://...)" style="width:45%;" required>
+    <button type="submit">Dodaj radio</button>
+  </form>
+  <table>
+    <tr><th>Br.</th><th>Naziv</th><th>Stream URL</th><th>Akcije</th></tr>
+    {% for r in radios %}
+    <tr>
+      <td>{{ r.number }}</td>
+      <td>{{ r.name }}</td>
+      <td style="font-size:12px;color:#94a3b8;">{{ r.url }}</td>
+      <td><a href="/admin/radio/del/{{ r.id }}" class="btn btn-del" onclick="return confirm('Obrisati?')">Obriši</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div id="tab-settings" class="tab-content card">
+  <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG &amp; TMDB)</h2>
+  <form method="post" action="/admin/epg" style="margin-bottom:14px;">
+    <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://tvoj-epg.com/guide.xml" style="width:65%;">
+    <button type="submit">Spremi EPG link</button>
+  </form>
+  <hr style="border:0;border-top:1px solid #334155;margin:20px 0;">
+  <h2>📂 Grupe / Kategorije</h2>
+  <form method="post" action="/admin/category/add" style="margin-bottom:14px;">
+    <input type="text" name="name" placeholder="Nova kategorija (npr. HR, RS, Sport)" required>
+    <button type="submit">Dodaj kategoriju</button>
+  </form>
+  <table>
+    <tr><th>ID</th><th>Naziv kategorije</th><th>Akcije</th></tr>
+    {% for cat in categories %}
+    <tr>
+      <td>{{ cat.id }}</td>
+      <td>{{ cat.name }}</td>
+      <td><a href="/admin/category/del/{{ cat.id }}" class="btn btn-del" onclick="return confirm('Obrisati kategoriju?')">Obriši</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <hr style="border:0;border-top:1px solid #334155;margin:20px 0;">
+  <form method="post" action="/admin/tmdb/save">
+    <input type="text" name="tmdb_api_key" value="{{ tmdb_api_key }}" placeholder="TMDB API ključ (v3 auth)" style="width:65%;">
+    <button type="submit" style="background:#0ea5e9;">Spremi TMDB ključ</button>
+  </form>
+</div>
+<div class="footer">mLinkTV &bull; Kreirao Miro</div>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  document.querySelectorAll(".tab-content table").forEach(function(tbl) {
+    var inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "search-bar";
+    inp.placeholder = "🔍 Pretraži u tablici (ime, MAC, IP, kategorija)...";
+    inp.addEventListener("keyup", function() {
+      var q = this.value.toLowerCase();
+      tbl.querySelectorAll("tr").forEach(function(tr, idx) {
+        if (idx === 0) return;
+        tr.style.display = tr.innerText.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+    tbl.parentNode.insertBefore(inp, tbl);
+  });
+});
+</script>
+
+<script>
+async function refreshOnlineBadge() {
+  try {
+    const r = await fetch("/admin/api/online");
+    const d = await r.json();
+    const el = document.getElementById("online-cnt");
+    if (el) el.textContent = d.count;
+  } catch (e) {}
+}
+refreshOnlineBadge();
+setInterval(refreshOnlineBadge, 5000);
+</script>
+
+<script>
+function openTab(n){
+  window.scrollTo(0, 0);document.querySelectorAll('.tab-content,.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById('tab-'+n).classList.add('active');document.querySelector('.tab-btn[data-tab="'+n+'"]').classList.add('active');localStorage.setItem('mlinktv_tab',n);}
+async function fetchTMDB(){const q=document.getElementById('vod_title').value.trim();if(!q){alert('Upiši naziv filma prvo!');return;}const r=await fetch('/admin/tmdb/search?q='+encodeURIComponent(q));const d=await r.json();if(d.error){alert(d.error);return;}document.getElementById('vod_title').value=d.title||q;document.getElementById('vod_grp').value=d.grp||'Filmovi';document.getElementById('vod_poster').value=d.poster||'';document.getElementById('vod_overview').value=d.overview||'';}
+const st=localStorage.getItem('mlinktv_tab')||'users';openTab(document.getElementById('tab-'+st)?st:'users');
+</script>
+</body></html>
+"""
+
+EDIT_CHANNEL_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Uredi kanal - mLinkTV</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  h1 { color:#f97316; }
+  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:600px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
+  .btn-gray { background:#4b5563; margin-left:8px; }
+</style>
+</head>
+<body>
+<h1>✏️ Uredi kanal: {{ ch.name }}</h1>
+<div class="card">
+  <form method="post" action="/admin/channel/edit/{{ ch.id }}">
+    <label>Broj kanala</label>
+<input type="number" name="number" value="{{ ch.number }}" min="1" required>
+<label>Ime kanala</label>
+    <input type="text" name="name" value="{{ ch.name }}" required>
+
+    <label>Grupa / Kategorija</label>
+    <select name="grp" style="width:100%; padding:8px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc;">
+      {% for cat in categories %}
+      <option value="{{ cat.name }}" {% if ch.grp == cat.name %}selected{% endif %}>{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+
+    <label>Glavni izvor (URL)</label>
+    <input type="text" name="url" value="{{ ch.url }}" required>
+
+    <label>Backup izvor (URL)</label>
+    <input type="text" name="backup_url" value="{{ ch.backup_url or '' }}">
+
+    <label>Logo URL</label>
+    <input type="text" name="logo" value="{{ ch.logo or '' }}">
+
+    <label>EPG tvg-id</label>
+    <input type="text" name="tvg_id" value="{{ ch.tvg_id or '' }}">
+
+    <label style="margin-top:14px; color:#e5e7eb;">
+      <input type="checkbox" name="use_backup" value="1" {% if ch.use_backup %}checked{% endif %}>
+      Koristi BACKUP izvor umjesto glavnog
+    </label>
+
+    <button type="submit">Spremi promjene</button>
+    <a class="btn btn-gray" href="/admin">Odustani</a>
+  </form>
+</div>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV </body>bull; Kreirao Miro</div></body>
+</html>
+"""
+
+EDIT_USER_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Uredi korisnika - mLinkTV</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  h1 { color:#f97316; }
+  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:500px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
+  input[type="text"], input[type="date"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
+  .btn-gray { background:#4b5563; margin-left:8px; }
+</style>
+</head>
+<body>
+<h1>✏️ Uredi korisnika: {{ u.username }}</h1>
+<div class="card">
+  <form method="post" action="/admin/user/edit/{{ u.id }}">
+    <label>Korisničko ime</label>
+    <input type="text" name="username" value="{{ u.username }}" required>
+
+    <label>Lozinka</label>
+    <input type="text" name="password" value="{{ u.password }}" required>
+
+    <label>MAC adresa (Stalker Portal)</label>
+    <input type="text" name="mac" value="{{ u.mac or '' }}" placeholder="00:1A:79:12:34:56">
+
+    <label>Datum isteka</label>
+    <input type="date" name="expires" value="{{ '' if u.expires == 'unlimited' else u.expires }}">
+
+    <label style="margin-top:8px; color:#38bdf8;">
+      <input type="checkbox" name="unlimited" value="1" {% if u.expires == 'unlimited' %}checked{% endif %}>
+      Unlimited (bez isteka)
+    </label>
+
+    <label style="margin-top:14px; color:#e5e7eb;">
+      <input type="checkbox" name="active" value="1" {% if u.active %}checked{% endif %}>
+      Račun je aktivan (dozvoljen pristup)
+    </label>
+
+    
+<div style="margin:14px 0; padding:12px; background:#0f172a; border:1px solid #334155; border-radius:6px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <label style="margin:0; font-weight:bold;">Dozvoljene kategorije (prazno = sve)</label>
+    <span style="font-size:12px;">
+      <a href="#" onclick="document.querySelectorAll('.u-cat-cb').forEach(el=>el.checked=true); return false;" style="color:#38bdf8; margin-right:8px;">Sve</a>
+      <a href="#" onclick="document.querySelectorAll('.u-cat-cb').forEach(el=>el.checked=false); return false;" style="color:#f87171;">Nijedna</a>
+    </span>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:10px;">
+    {% for cat in categories %}
+    <label style="display:flex; align-items:center; gap:5px; margin:0; font-weight:normal; cursor:pointer;">
+      <input type="checkbox" class="u-cat-cb" name="allowed_groups" value="{{ cat.name }}"
+             {% if cat.name in user_allowed_groups %}checked{% endif %} style="width:auto; margin:0;">
+      {{ cat.name }}
+    </label>
+    {% endfor %}
+  </div>
+</div>
+
+<button type="submit">Spremi promjene</button>
+    <a class="btn btn-gray" href="/admin">Odustani</a>
+  </form>
+</div>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV </body>bull; Kreirao Miro</div></body>
+</html>
+"""
+
+EDIT_VOD_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Uredi film - mLinkTV</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  h1 { color:#f97316; }
+  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:600px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
+  .btn-gray { background:#4b5563; margin-left:8px; }
+</style>
+</head>
+<body>
+<h1>✏️ Uredi film: {{ v.title }}</h1>
+<div class="card">
+  <form method="post" action="/admin/vod/edit/{{ v.id }}">
+    <label>Naziv filma</label>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input id="edit_title" type="text" name="title" value="{{ v.title }}" required style="flex:1;">
+      <button type="button" onclick="fetchTMDBEdit()" style="background:#0ea5e9; margin:0; white-space:nowrap;">🔍 Povuci s TMDB</button>
+    </div>
+
+    <label>Kategorija</label>
+    <input type="text" name="grp" value="{{ v.grp or 'Filmovi' }}">
+
+    <label>URL videa (.mp4/.mkv/.m3u8)</label>
+    <input type="text" name="url" value="{{ v.url }}" required>
+
+    <label>Poster / Logo URL</label>
+    <input id="edit_poster" type="text" name="poster" value="{{ v.poster or '' }}">
+
+    <label>Kratki opis filma (TMDB)</label>
+    <textarea id="edit_overview" name="overview" rows="4" style="width:100%; padding:8px; margin:3px 0 12px 0; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; box-sizing:border-box;">{{ v.overview or '' }}</textarea>
+
+    <label>Redatelj</label>
+<input type="text" name="director" value="{{ v.director or '' }}">
+<label>Godina</label>
+<input type="text" name="year" value="{{ v.year or '' }}" placeholder="npr. 2024">
+<label>Glumci</label>
+<input type="text" name="cast" value="{{ v.cast or '' }}" placeholder="npr. Glumac 1, Glumac 2">
+<label>Trajanje</label>
+<input type="text" name="duration" value="{{ v.duration or '' }}" placeholder="npr. 120 min">
+<label>Uzrast / Dobna oznaka</label>
+<select name="age_rating" style="width:100%;padding:10px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;margin-bottom:12px;">
+  <option value="" {% if not v.age_rating %}selected{% endif %}>-- Nije odabrano --</option>
+  <option value="Svi uzrasti" {% if v.age_rating == 'Svi uzrasti' %}selected{% endif %}>Svi uzrasti</option>
+  <option value="Za djecu" {% if v.age_rating == 'Za djecu' %}selected{% endif %}>Za djecu</option>
+  <option value="7+" {% if v.age_rating == '7+' %}selected{% endif %}>7+</option>
+  <option value="12+" {% if v.age_rating == '12+' %}selected{% endif %}>12+</option>
+  <option value="15+" {% if v.age_rating == '15+' %}selected{% endif %}>15+</option>
+  <option value="18+" {% if v.age_rating == '18+' %}selected{% endif %}>18+</option>
+</select>
+<button type="submit">Spremi promjene</button>
+    <a class="btn btn-gray" href="/admin">Odustani</a>
+  </form>
+</div>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV </body>bull; Kreirao Miro</div></body>
+</html>
+"""
+
+# ---------------- ADMIN RUTE ----------------
+
+@app.route("/")
+@app.route("/admin")
+def admin():
+    conn = get_db()
+    epg = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()["value"]
+    tk = conn.execute("SELECT value FROM settings WHERE key='tmdb_api_key'").fetchone()
+    tmdb_key = tk["value"] if tk else ""
+    users = conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
+    channels = conn.execute("SELECT * FROM channels ORDER BY number ASC, grp, name").fetchall()
+    next_channel_num = get_next_channel_number(conn)
+    vods = conn.execute("SELECT * FROM vod ORDER BY grp, title").fetchall()
+    categories = conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, name ASC").fetchall()
+    radios = conn.execute("SELECT * FROM radio ORDER BY number ASC, id ASC").fetchall()
+    conn.close()
+    return render_template_string(TEMPLATE, epg_url=epg, tmdb_api_key=tmdb_key, users=users, channels=channels, next_channel_num=next_channel_num, vods=vods, categories=categories, radios=radios, base=request.host_url.rstrip("/"))
+
+
+@app.route("/admin/category/add", methods=["POST"])
+def category_add():
+    name = request.form.get("name", "").strip()
+    if name:
+        conn = sqlite3.connect("/opt/iptvpanel/panel.db")
+        conn.execute("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, 0)", (name,))
+        conn.commit()
+        conn.close()
+    return redirect("/admin")
+
+@app.route("/admin/category/del/<int:cat_id>")
+def category_del(cat_id):
+    conn = sqlite3.connect("/opt/iptvpanel/panel.db")
+    conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
+    conn.commit()
+    conn.close()
+    return redirect("/admin")
+
+
+@app.route("/admin/radio/add", methods=["POST"])
+def radio_add():
+    name = request.form.get("name", "").strip()
+    url = request.form.get("url", "").strip()
+    number = request.form.get("number", "0").strip() or "0"
+    if name and url:
+        conn = get_db()
+        conn.execute("INSERT INTO radio (name, number, url) VALUES (?, ?, ?)", (name, int(number), url))
+        conn.commit()
+        conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/radio/del/<int:rid>")
+def radio_del(rid):
+    conn = get_db()
+    conn.execute("DELETE FROM radio WHERE id = ?", (rid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/epg", methods=["POST"])
+def save_epg():
+    conn = get_db()
+    conn.execute("UPDATE settings SET value=? WHERE key='epg_url'", (request.form.get("epg_url", ""),))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+# Korisnici
+@app.route("/admin/user/add", methods=["POST"])
+def add_user():
+    conn = get_db()
+    cats = request.form.getlist("allowed_categories")
+    allowed_cats = ",".join(cats) if cats else "*"
+    allow_radio = 1 if request.form.get("allow_radio") == "1" else 0
+    allow_vod = 1 if request.form.get("allow_vod") == "1" else 0
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "").strip()
+    mac = request.form.get("mac", "").strip().upper()
+    if not username and not mac:
+        conn.close()
+        return redirect(url_for("admin"))
+    if not username and mac:
+        clean_mac = mac.replace(":", "").replace("-", "")
+        username = f"STB_{clean_mac[-6:]}" if len(clean_mac) >= 6 else f"STB_{clean_mac}"
+    if not password:
+        clean_mac = mac.replace(":", "").replace("-", "")
+        password = clean_mac[-6:] if len(clean_mac) >= 6 else "stb123"
+    conn.execute("INSERT OR REPLACE INTO users (username, password, expires, mac, active, allowed_categories, allow_radio, allow_vod) VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+                 (username, password, request.form["expires"], mac, allowed_cats, allow_radio, allow_vod))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/user/edit/<int:uid>", methods=["GET", "POST"])
+def edit_user(uid):
+    conn = get_db()
+    if request.method == "POST":
+        active = 1 if request.form.get("active") == "1" else 0
+        cats = request.form.getlist("allowed_categories") or request.form.getlist("allowed_groups")
+        allowed_cats = ",".join(cats) if cats else ""
+        allow_radio = 1 if request.form.get("allow_radio") == "1" else 0
+        allow_vod = 1 if request.form.get("allow_vod") == "1" else 0
+        expires = "unlimited" if request.form.get("unlimited") == "1" else request.form.get("expires", "2027-12-31")
+        mac = request.form.get("mac", "").strip().upper()
+        conn.execute(
+            "UPDATE users SET username=?, password=?, expires=?, mac=?, active=?, allowed_categories=?, allow_radio=?, allow_vod=? WHERE id=?",
+            (request.form["username"], request.form["password"], expires, mac, active, allowed_cats, allow_radio, allow_vod, uid)
+        )
+        conn.commit()
+        conn.close()
+        return redirect(url_for("admin"))
+    u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    categories = conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, name ASC").fetchall()
+    conn.close()
+    if not u:
+        abort(404, "Korisnik nije pronađen.")
+    raw_cats = (u["allowed_categories"] or "") if "allowed_categories" in u.keys() else ""
+    user_allowed_groups = [x.strip() for x in raw_cats.split(",") if x.strip()]
+    return render_template_string(
+        EDIT_USER_TEMPLATE,
+        u=u,
+        categories=categories,
+        user_allowed_groups=user_allowed_groups,
+    )
+
+@app.route("/admin/user/toggle/<int:uid>")
+def toggle_user(uid):
+    conn = get_db()
+    conn.execute("UPDATE users SET active = 1 - active WHERE id=?", (uid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/user/del/<int:uid>")
+def del_user(uid):
+    conn = get_db()
+    conn.execute("DELETE FROM users WHERE id=?", (uid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+# Kanali
+@app.route("/admin/channel/add", methods=["POST"])
+def add_channel():
+    conn = get_db()
+    raw_num = (request.form.get("number") or "").strip()
+    num = int(raw_num) if raw_num.isdigit() and int(raw_num) > 0 else get_next_channel_number(conn)
+    conn.execute("INSERT INTO channels (number, name, grp, url, backup_url, logo, tvg_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (num, request.form["name"], request.form["grp"], request.form["url"],
+                  request.form.get("backup_url", ""), request.form.get("logo", ""), request.form.get("tvg_id", "")))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/channel/edit/<int:cid>", methods=["GET", "POST"])
+def edit_channel(cid):
+    conn = get_db()
+    if request.method == "POST":
+        use_backup = 1 if request.form.get("use_backup") == "1" else 0
+        conn.execute("""
+            UPDATE channels
+            SET number=?, name=?, grp=?, url=?, backup_url=?, logo=?, tvg_id=?, use_backup=?
+            WHERE id=?
+        """, (
+            int(request.form.get("number") or 0),
+            request.form["name"],
+            request.form["grp"],
+            request.form["url"],
+            request.form.get("backup_url", ""),
+            request.form.get("logo", ""),
+            request.form.get("tvg_id", ""),
+            use_backup,
+            cid
+        ))
+        conn.commit()
+        conn.close()
+        return redirect(url_for("admin"))
+    ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+    categories = conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, name ASC").fetchall()
+    conn.close()
+    if not ch:
+        abort(404, "Kanal nije pronađen.")
+    return render_template_string(EDIT_CHANNEL_TEMPLATE, ch=ch, categories=categories)
+
+@app.route("/admin/channel/backup/<int:cid>")
+def toggle_backup(cid):
+    conn = get_db()
+    conn.execute("UPDATE channels SET use_backup = 1 - use_backup WHERE id=?", (cid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/channel/toggle/<int:cid>")
+def toggle_channel(cid):
+    conn = get_db()
+    ch = conn.execute("SELECT enabled FROM channels WHERE id=?", (cid,)).fetchone()
+    if ch is not None:
+        new_val = 0 if (ch["enabled"] is None or ch["enabled"] == 1) else 1
+        conn.execute("UPDATE channels SET enabled=? WHERE id=?", (new_val, cid))
+        conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/channel/del/<int:cid>")
+def del_channel(cid):
+    conn = get_db()
+    conn.execute("DELETE FROM channels WHERE id=?", (cid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+# Videoteka (VOD)
+@app.route("/admin/vod/add", methods=["POST"])
+def add_vod():
+    conn = get_db()
+    conn.execute("INSERT INTO vod (title, grp, url, poster, overview, director, year, cast, duration, age_rating) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (request.form["title"], request.form["grp"], request.form["url"], request.form.get("poster", ""), request.form.get("overview", ""),
+                  request.form.get("director", ""), request.form.get("year", ""), request.form.get("cast", ""), request.form.get("duration", ""), request.form.get("age_rating", "")))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+@app.route("/admin/vod/edit/<int:vid>", methods=["GET", "POST"])
+def edit_vod(vid):
+    conn = get_db()
+    if request.method == "POST":
+        conn.execute("UPDATE vod SET title=?, grp=?, url=?, poster=?, overview=?, director=?, year=?, cast=?, duration=?, age_rating=? WHERE id=?",
+                     (request.form["title"], request.form["grp"], request.form["url"], request.form.get("poster", ""), request.form.get("overview", ""),
+                      request.form.get("director", ""), request.form.get("year", ""), request.form.get("cast", ""), request.form.get("duration", ""), request.form.get("age_rating", ""), vid))
+        conn.commit()
+        conn.close()
+        return redirect(url_for("admin"))
+    v = conn.execute("SELECT * FROM vod WHERE id=?", (vid,)).fetchone()
+    conn.close()
+    if not v:
+        abort(404, "Film nije pronađen.")
+    return render_template_string(EDIT_VOD_TEMPLATE, v=v)
+
+@app.route("/admin/vod/del/<int:vid>")
+def del_vod(vid):
+    conn = get_db()
+    conn.execute("DELETE FROM vod WHERE id=?", (vid,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/tmdb/search")
+def tmdb_search():
+    query = request.args.get("q", "").strip()
+    if not query:
+        return jsonify({"error": "Upiši naziv filma."}), 400
+    conn = get_db()
+    row = conn.execute("SELECT value FROM settings WHERE key='tmdb_api_key'").fetchone()
+    conn.close()
+    api_key = row["value"].strip() if row and row["value"] else ""
+    if not api_key:
+        return jsonify({"error": "Prvo unesi TMDB API ključ u postavkama iznad."}), 400
+
+    try:
+        # Prvo traži na hrvatskom, zatim fallback na engleski
+        r = requests.get(
+            "https://api.themoviedb.org/3/search/movie",
+            params={"api_key": api_key, "query": query, "language": "hr-HR"},
+            timeout=5
+        )
+        data = r.json()
+        results = data.get("results", [])
+        if not results:
+            return jsonify({"error": "Film nije pronađen na TMDB."}), 404
+        m = results[0]
+        overview = m.get("overview", "")
+        if not overview:
+            r_en = requests.get(
+                f"https://api.themoviedb.org/3/movie/{m['id']}",
+                params={"api_key": api_key, "language": "en-US"},
+                timeout=5
+            )
+            overview = r_en.json().get("overview", "")
+
+        poster = f"https://image.tmdb.org/t/p/w500{m['poster_path']}" if m.get("poster_path") else ""
+        # Dohvati prvi žanr kao kategoriju
+        genre = "Filmovi"
+        if m.get("genre_ids"):
+            g_map = {
+                28: "Akcija", 12: "Avantura", 16: "Animirani", 35: "Komedija",
+                80: "Krimi", 99: "Dokumentarni", 18: "Drama", 10751: "Obiteljski",
+                14: "Fantastika", 36: "Povijesni", 27: "Horor", 10402: "Glazbeni",
+                9648: "Misterija", 10749: "Romantika", 878: "Sci-Fi",
+                10770: "TV film", 53: "Triler", 10752: "Ratni", 37: "Vestern"
+            }
+            genre = g_map.get(m["genre_ids"][0], "Filmovi")
+
+        return jsonify({
+            "title": m.get("title", query),
+            "poster": poster,
+            "grp": genre,
+            "overview": overview
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/admin/tmdb/save", methods=["POST"])
+def save_tmdb_key():
+    conn = get_db()
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('tmdb_api_key', ?)",
+                 (request.form.get("tmdb_api_key", "").strip(),))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin"))
+
+from stalker import stalker_bp
+app.register_blueprint(stalker_bp)
+
+from flask import session
+from auth_license import auth_bp, get_license_info
+app.secret_key = app.secret_key or "mlinktv-session-secret-change-me"
+app.register_blueprint(auth_bp)
+
+@app.before_request
+def require_admin_login():
+    path = request.path
+    if path.startswith("/admin") or path == "/":
+        if path in ("/admin/account", "/admin/account/password", "/admin/license/activate", "/admin/admins/add") or path.startswith("/admin/admins/del/"):
+            if "admin_id" not in session:
+                return redirect("/login")
+            return None
+        if "admin_id" not in session:
+            return redirect("/login")
+        lic = get_license_info()
+        if not lic["valid"] and session.get("admin_role") != "superadmin":
+            session.clear()
+            return redirect("/login")
+        if not lic["valid"] and session.get("admin_role") == "superadmin":
+            return redirect("/admin/account")
+
+
+@app.route("/admin/api/online")
+def admin_api_online():
+    from datetime import datetime, timedelta
+    conn = get_db()
+    cutoff = (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
+    rows = conn.execute(
+        "SELECT id, username, mac, last_ip, last_seen, active FROM users WHERE last_seen >= ? ORDER BY last_seen DESC",
+        (cutoff,)
+    ).fetchall()
+    conn.close()
+    data = [dict(r) for r in rows]
+    return {"count": len(data), "users": data}
+
+@app.route("/admin/online")
+def admin_online_page():
+    return """<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Online korisnici • mLinkTV</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .badge { background: #16a34a; color: #fff; padding: 6px 14px; border-radius: 20px; font-weight: bold; }
+  a.back { color: #f97316; text-decoration: none; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; }
+  th { background: #111827; color: #94a3b8; font-size: 13px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h2 style="margin:0 0 4px 0;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online korisnici (zadnjih 5 min)</h2>
+      <a class="back" href="/admin">&larr; Natrag na Admin Panel</a>
+    </div>
+    <div id="cnt" class="badge">Učitavanje...</div>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Korisnik</th><th>MAC adresa</th><th>Zadnji IP</th><th>Zadnji put viđen</th><th>Status</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+<script>
+async function loadOnline() {
+  const res = await fetch("/admin/api/online");
+  const data = await res.json();
+  document.getElementById("cnt").textContent = data.count + " online";
+  const tb = document.getElementById("rows");
+  if (!data.users.length) {
+    tb.innerHTML = '<tr><td colspan="5" style="color:#94a3b8;">Trenutno nema aktivnih korisnika u zadnjih 5 minuta.</td></tr>';
+    return;
+  }
+  tb.innerHTML = data.users.map(u =>
+    `<tr>
+      <td><b>${u.username}</b></td>
+      <td>${u.mac || "-"}</td>
+      <td>${u.last_ip || "-"}</td>
+      <td>${u.last_seen || "-"}</td>
+      <td style="color:${u.active ? '#4ade80' : '#f87171'}; font-weight:bold;">${u.active ? 'AKTIVAN' : 'BANIRAN'}</td>
+    </tr>`
+  ).join("");
+}
+loadOnline();
+setInterval(loadOnline, 5000);
+</script>
+</body>
+</html>"""
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="0.0.0.0", port=8000, threaded=True)

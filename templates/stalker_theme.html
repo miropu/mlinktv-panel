@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mLinkTV • Portal</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  .header { background: #1e293b; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #f97316; }
+  .logo { height: 40px; width: auto; }
+  .nav { display: flex; gap: 10px; }
+  .nav button { background: #334155; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; }
+  .nav button.active { background: #f97316; }
+  .status { font-size: 13px; color: #4ade80; }
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .sidebar { width: 32%; background: #111827; overflow-y: auto; border-right: 1px solid #334155; padding: 10px; }
+  .content { flex: 1; display: flex; align-items: center; justify-content: center; background: #020617; position: relative; }
+  .ch-item { padding: 12px 14px; margin-bottom: 6px; background: #1e293b; border-radius: 6px; cursor: pointer; font-size: 15px; border: 2px solid transparent; }
+  .ch-item:hover, .ch-item.active { background: #334155; border-color: #f97316; }
+  video { width: 100%; height: 100%; background: #000; }
+  #msg { color: #94a3b8; font-size: 16px; text-align: center; padding: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <img src="/static/logo.svg" alt="mLinkTV" class="logo">
+    <div class="nav">
+      <button id="btn-live" class="active" onclick="showTab('live')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>Live TV</button>
+      <button id="btn-vod" onclick="showTab('vod')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>Filmovi</button>
+    </div>
+    <div id="status" class="status">Spajanje...</div>
+  </div>
+  <div class="main">
+    <div class="sidebar" id="list"></div>
+    <div class="content">
+      <div id="msg">Učitavanje sadržaja...</div>
+      <video id="player" controls autoplay style="display:none;"></video>
+    </div>
+  </div>
+
+<script>
+var stb = window.gSTB || null;
+var mac = "";
+try {
+  if (stb && typeof stb.GetDeviceMacAddress === "function") mac = stb.GetDeviceMacAddress();
+} catch (e) {}
+if (!mac) {
+  var params = new URLSearchParams(window.location.search);
+  mac = params.get("mac") || "";
+}
+// Pokušaj pročitati MAC iz kolačića ako postoji
+if (!mac && document.cookie) {
+  var m = document.cookie.match(/(?:^|;\s*)mac=([^;]+)/);
+  if (m) mac = decodeURIComponent(m[1]);
+}
+
+var liveItems = [], vodItems = [], currentTab = "live";
+var apiBase = "/stalker_portal/server/load.php";
+var qMac = mac ? "&mac=" + encodeURIComponent(mac) : "";
+
+function setStatus(txt, ok) {
+  var el = document.getElementById("status");
+  el.textContent = txt;
+  el.style.color = ok ? "#4ade80" : "#f87171";
+}
+
+function playStream(cmd) {
+  var url = cmd.replace(/^ffrt\s+/, "");
+  if (stb && typeof stb.Play === "function") {
+    try { stb.Play(url); return; } catch (e) {}
+  }
+  document.getElementById("msg").style.display = "none";
+  var v = document.getElementById("player");
+  v.style.display = "block";
+  v.src = url;
+  v.play().catch(function(){});
+}
+
+function renderList(items) {
+  var box = document.getElementById("list");
+  box.innerHTML = "";
+  if (!items.length) {
+    box.innerHTML = '<div style="padding:12px;color:#94a3b8;">Nema stavki za prikaz.</div>';
+    return;
+  }
+  items.forEach(function(item) {
+    var d = document.createElement("div");
+    d.className = "ch-item";
+    d.textContent = (item.number ? item.number + ". " : "") + item.name;
+    d.onclick = function() {
+      document.querySelectorAll(".ch-item").forEach(function(x){ x.classList.remove("active"); });
+      d.classList.add("active");
+      playStream(item.cmd);
+    };
+    box.appendChild(d);
+  });
+}
+
+function showTab(tab) {
+  currentTab = tab;
+  document.getElementById("btn-live").classList.toggle("active", tab === "live");
+  document.getElementById("btn-vod").classList.toggle("active", tab === "vod");
+  renderList(tab === "live" ? liveItems : vodItems);
+}
+
+async function initPortal() {
+  try {
+    await fetch(apiBase + "?type=stb&action=handshake" + qMac);
+
+    var liveRes = await fetch(apiBase + "?type=itv&action=get_all_channels" + qMac);
+    var liveJson = await liveRes.json();
+    liveItems = (liveJson.js && liveJson.js.data) ? liveJson.js.data : [];
+
+    var vodRes = await fetch(apiBase + "?type=vod&action=get_ordered_list" + qMac);
+    var vodJson = await vodRes.json();
+    vodItems = (vodJson.js && vodJson.js.data) ? vodJson.js.data : [];
+
+    if (!liveItems.length && !vodItems.length) {
+      setStatus("MAC nije autoriziran", false);
+      document.getElementById("msg").innerHTML = "Nije pronađen sadržaj.<br>Detektirani MAC: <b style='color:#38bdf8;'>" + (mac || "NIJE POSLAN") + "</b><br>Provjeri u mLinkTV panelu pod <b>Korisnici</b>.";
+      return;
+    }
+
+    setStatus("● " + liveItems.length + " TV | " + vodItems.length + " Filmova", true);
+    document.getElementById("msg").textContent = "Odaberite kanal ili film za gledanje";
+    showTab("live");
+  } catch (err) {
+    setStatus("Greška pri učitavanju", false);
+    document.getElementById("msg").textContent = "Greška: " + err.message;
+  }
+}
+
+initPortal();
+</script>
+</body>
+</html>
