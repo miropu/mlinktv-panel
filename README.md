@@ -12,12 +12,12 @@ Moderni IPTV panel s ugrađenim sustavom za **one-click nadogradnju putem GitHub
 * Pristup repozitoriju `miropu/mlinktv-panel` (SSH ključ ili token)
 ## Instalacija (kao root)
 
-### 1. Pređi u /opt i kloniraj preko HTTPS-a (bez SSH ključa)
-```bash
+### 
+apt update && apt install -y git python3-flask python3-requests
 cd /opt
 git clone https://github.com/miropu/mlinktv-panel.git iptvpanel
 cd /opt/iptvpanel
-apt install -y python3-flask python3-requests
+
 cat <<'EOF' > /etc/systemd/system/iptvpanel.service
 [Unit]
 Description=mLinkTV IPTV Panel
