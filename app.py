@@ -65,6 +65,15 @@ def init_db():
     except Exception:
         pass
 
+    
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE,
+            sort_order INTEGER DEFAULT 0
+        )
+    """)
+
     conn.commit()
     conn.close()
 
