@@ -86,7 +86,8 @@ def _ensure_tables():
             ip_addr TEXT,
             version TEXT DEFAULT '1.0',
             license_status TEXT DEFAULT 'unknown',
-            last_seen TEXT
+            last_seen TEXT,
+            pending_license_key TEXT DEFAULT ''
         )
     """)
 
@@ -420,9 +421,13 @@ def api_telemetry_heartbeat():
             license_status=excluded.license_status,
             last_seen=excluded.last_seen
     """, (mid, host, ip_addr, ver, lic_status, now))
+    row = conn.execute("SELECT pending_license_key FROM installations WHERE machine_id = ?", (mid,)).fetchone()
+    pending_key = row["pending_license_key"] if row and row["pending_license_key"] else ""
+    if pending_key:
+        conn.execute("UPDATE installations SET pending_license_key = '' WHERE machine_id = ?", (mid,))
     conn.commit()
     conn.close()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "activate_key": pending_key})
 
 @auth_bp.route("/admin/installations")
 def admin_installations():
@@ -444,7 +449,13 @@ def admin_installations():
         if is_online:
             online_count += 1
         badge = '<span style="color:#16a34a;font-weight:bold;">● Online</span>' if is_online else '<span style="color:#9ca3af;">● Offline</span>'
-        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['last_seen']}</td><td>{badge}</td></tr>"
+        form_html = f"""
+        <form method="post" action="/admin/installations/activate" style="display:flex;gap:6px;margin:0;">
+            <input type="hidden" name="machine_id" value="{r['machine_id']}">
+            <input type="text" name="license_key" placeholder="Ključ licence" required style="padding:4px 8px;background:#222;color:#fff;border:1px solid #444;border-radius:4px;width:140px;">
+            <button type="submit" style="padding:4px 10px;background:#ea580c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">Aktiviraj</button>
+        </form>"""
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['last_seen']}</td><td>{badge}</td><td>{form_html}</td></tr>"
 
     return f"""
     <html><head><meta charset="utf-8"><title>Instalacije</title>
@@ -452,10 +463,29 @@ def admin_installations():
     </head><body>
     <a href="/admin">← Natrag na panel</a>
     <h2>Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
-    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Zadnji ping</th><th>Status</th></tr>
+    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Zadnji ping</th><th>Status</th><th>Daljinska aktivacija</th></tr>
     {html_rows or '<tr><td colspan="6">Još nema zabilježenih instalacija.</td></tr>'}
     </table></body></html>
     """
+
+
+
+@auth_bp.route("/admin/installations/activate", methods=["POST"])
+def admin_installations_activate():
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    mid = request.form.get("machine_id", "").strip()
+    key = request.form.get("license_key", "").strip().upper()
+    if mid and key:
+        conn = _db()
+        try:
+            conn.execute("ALTER TABLE installations ADD COLUMN pending_license_key TEXT DEFAULT ''")
+        except Exception:
+            pass
+        conn.execute("UPDATE installations SET pending_license_key = ? WHERE machine_id = ?", (key, mid))
+        conn.commit()
+        conn.close()
+    return redirect("/admin/installations")
 
 def _send_heartbeat_loop():
     import time
@@ -475,7 +505,25 @@ def _send_heartbeat_loop():
                     data=payload,
                     headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
                 )
-                urllib.request.urlopen(req, timeout=10).read()
+                resp_raw = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="ignore")
+                try:
+                    resp = json.loads(resp_raw)
+                    act_key = (resp.get("activate_key") or "").strip().upper()
+                    if act_key:
+                        act_payload = json.dumps({
+                            "license_key": act_key,
+                            "admin_user": "remote-superadmin",
+                            "machine_id": get_machine_id(),
+                            "hostname": socket.gethostname()
+                        }).encode()
+                        act_req = urllib.request.Request(
+                            f"{LICENSE_SERVER_URL.rstrip('/')}/api/license/activate",
+                            data=act_payload,
+                            headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        )
+                        urllib.request.urlopen(act_req, timeout=10).read()
+                except Exception:
+                    pass
         except Exception:
             pass
         time.sleep(600)
