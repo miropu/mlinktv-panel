@@ -510,6 +510,7 @@ def _send_heartbeat_loop():
                     resp = json.loads(resp_raw)
                     act_key = (resp.get("activate_key") or "").strip().upper()
                     if act_key:
+                        print(f"[TELEMETRY] Primljen daljinski ključ: {act_key}", flush=True)
                         act_payload = json.dumps({
                             "license_key": act_key,
                             "admin_user": "remote-superadmin",
@@ -532,10 +533,11 @@ def _send_heartbeat_loop():
                             )
                             conn_l.commit()
                             conn_l.close()
-                except Exception:
-                    pass
-        except Exception:
-            pass
-        time.sleep(600)
+                            print(f"[TELEMETRY] Licenca USPJEŠNO aktivirana lokalno do {act_resp['expires_at']}", flush=True)
+                except Exception as e_act:
+                    print(f"[TELEMETRY] Greška pri obradi daljinske aktivacije: {e_act}", flush=True)
+        except Exception as e_hb:
+            print(f"[TELEMETRY] Greška pri slanju heartbeata: {e_hb}", flush=True)
+        time.sleep(60)  # svakih 60 sekundi za brzu daljinsku aktivaciju
 
 threading.Thread(target=_send_heartbeat_loop, daemon=True).start()
