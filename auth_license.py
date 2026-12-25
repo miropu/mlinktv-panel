@@ -476,18 +476,61 @@ def admin_installations():
             <input type="text" name="license_key" placeholder="Ključ licence" required style="padding:4px 8px;background:#222;color:#fff;border:1px solid #444;border-radius:4px;width:140px;">
             <button type="submit" style="padding:4px 10px;background:#ea580c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">Aktiviraj</button>
         </form>"""
-        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}<br><div style='margin-top:4px;'><form method='post' action='/admin/installations/sync-channels/{r['machine_id']}' style='display:inline;margin-right:4px;'><button type='submit' style='padding:2px 6px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;'>Povuci kanale</button></form><a href='/admin/installations/channels/{r['machine_id']}' style='font-size:11px;color:#38bdf8;'>Pregled</a></div></td><td>{badge}</td><td>{form_html}</td></tr>"
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}<br><div style='margin-top:4px;'><form method='post' action='/admin/installations/sync-channels/{r['machine_id']}' style='display:inline;margin-right:4px;'><button type='submit' style='padding:2px 6px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;'>Povuci kanale</button></form><a href='/admin/installations/channels/{r['machine_id']}' style='font-size:11px;color:#2563eb;'>Pregled</a></div></td><td>{badge}</td><td>{form_html}</td></tr>"
 
-    return f"""
-    <html><head><meta charset="utf-8"><title>Instalacije</title>
-    <style>body{{font-family:sans-serif;padding:24px;background:#111;color:#eee}}table{{width:100%;border-collapse:collapse;margin-top:16px}}th,td{{padding:10px;border-bottom:1px solid #333;text-align:left}}a{{color:#f97316}}</style>
-    </head><body>
-    <a href="/admin">← Natrag na panel</a>
-    <h2>Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
-    <table><tr><th>Hostname</th><th>Machine ID</th><th>IP adresa</th><th>Licenca</th><th>Vrijedi do</th><th>Sadržaj (TV / VOD / Kor.)</th><th>Zadnji ping</th><th>Status</th><th>Daljinska aktivacija</th></tr>
-    {html_rows or '<tr><td colspan="6">Još nema zabilježenih instalacija.</td></tr>'}
-    </table></body></html>
-    """
+    return f"""<!doctype html>
+    <html><head><title>Aktivne instalacije — mLinkTV</title><meta charset="utf-8">
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
+        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
+        .topbar a.orange {{ background: #ea580c; }}
+        .wrap {{ max-width: 1440px; margin: 24px auto; padding: 0 20px; }}
+        .card {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: hidden; }}
+        .card-header {{ padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
+        .card-header h2 {{ margin: 0; font-size: 18px; color: #0f172a; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; vertical-align: middle; }}
+        th {{ background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }}
+        tr:hover td {{ background: #f8fafc; }}
+        input[type="text"] {{ background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-size: 12px; }}
+        button {{ background: #ea580c; color: #ffffff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; }}
+        button:hover {{ background: #c2410c; }}
+        code {{ background: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 12px; }}
+        a {{ color: #2563eb; text-decoration: none; }}
+    </style></head>
+    <body>
+        <div class="topbar">
+            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ea580c;">TV</span> — Aktivne instalacije</div>
+            <div>
+                <a href="/admin">← Natrag na Panel</a>
+                <a href="/admin/messages" class="orange">📩 Komunikacija klijenata</a>
+            </div>
+        </div>
+        <div class="wrap">
+            <div class="card">
+                <div class="card-header">
+                    <h2>📡 Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table>
+                        <tr>
+                            <th>Hostname</th>
+                            <th>Machine ID</th>
+                            <th>IP adresa</th>
+                            <th>Licenca</th>
+                            <th>Vrijedi do</th>
+                            <th>Sadržaj (TV / VOD / Kor.)</th>
+                            <th>Zadnji ping</th>
+                            <th>Status</th>
+                            <th>Daljinska aktivacija</th>
+                        </tr>
+                        {html_rows or '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">Još nema zabilježenih instalacija.</td></tr>'}
+                    </table>
+                </div>
+            </div>
+        </div>
+    </body></html>"""
 
 
 
