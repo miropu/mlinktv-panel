@@ -5,7 +5,12 @@ Moderni IPTV panel s ugrađenim sustavom za **one-click nadogradnju putem GitHub
 
 <img width="1439" height="654" alt="promo" src="https://github.com/user-attachments/assets/1ff7be37-2e8b-4cad-b581-5344a1deab2a" />
 
-
+## Značajke
+- Upravljanje TV kanalima, VOD videotekom, radiom i korisnicima
+- **One-click nadogradnja** sustava direktno putem GitHuba
+- **Podrška za Plex Media Server (Live TV & DVR)** — panel radi kao mrežni **HDHomeRun tuner** bez potrebe za vanjskim alatima poput xTeVe ili Threadfin
+- Podrška za XMLTV EPG vodič
+- 
 ## Preduvjeti
 * Ubuntu server / računalo (preporučeno Ubuntu 22.04 ili 24.04)
 * Instaliran `git`, `python3` i `python3-pip` (ili `venv`)
