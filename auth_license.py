@@ -65,6 +65,19 @@ def _ensure_tables():
             "INSERT INTO license (id, status, license_key, demo_started, expires_at) VALUES (1, 'demo', '', ?, ?)",
             (now.strftime("%Y-%m-%d"), exp.strftime("%Y-%m-%d"))
         )
+    
+    # Automatsko kreiranje zadanih računa ako je tablica prazna
+    cnt = conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
+    if cnt == 0:
+        conn.execute(
+            "INSERT INTO admins (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
+            ("superadmin", generate_password_hash("admin"), "superadmin")
+        )
+        conn.execute(
+            "INSERT INTO admins (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
+            ("admin", generate_password_hash("admin"), "admin")
+        )
+
     conn.commit()
     conn.close()
 
