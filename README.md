@@ -10,7 +10,18 @@ Moderni IPTV panel s ugrađenim sustavom za **one-click nadogradnju putem GitHub
 - **One-click nadogradnja** sustava direktno putem GitHuba
 - **Podrška za Plex Media Server (Live TV & DVR)** — panel radi kao mrežni **HDHomeRun tuner** bez potrebe za vanjskim alatima poput xTeVe ili Threadfin
 - Podrška za XMLTV EPG vodič
-- 
+
+- ## Spajanje na Plex (Live TV & DVR)
+
+1. U Plex Web sučelju otvorite **Settings → Live TV & DVR → Set up Plex DVR**.
+2. Odaberite ručni unos mrežne adrese tunera i upišite:
+   ```text
+   http://IP-ADRESA-PANELA:8000/plex
+   ```
+   *(ili vašu HTTPS domenu, npr. `https://vasa-domena.tld/plex`)*
+3. Kao izvor programskog vodiča odaberite **XMLTV** i zalijepite svoj EPG link iz postavki panela.
+4. Spremite postavke i TV kanali će biti dostupni direktno unutar Plex aplikacije.
+
 ## Preduvjeti
 * Ubuntu server / računalo (preporučeno Ubuntu 22.04 ili 24.04)
 * Instaliran `git`, `python3` i `python3-pip` (ili `venv`)
