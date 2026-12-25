@@ -476,7 +476,7 @@ def admin_installations():
             <input type="text" name="license_key" placeholder="Ključ licence" required style="padding:4px 8px;background:#222;color:#fff;border:1px solid #444;border-radius:4px;width:140px;">
             <button type="submit" style="padding:4px 10px;background:#ea580c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">Aktiviraj</button>
         </form>"""
-        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}</td><td>{badge}</td><td>{form_html}</td></tr>"
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}<br><div style='margin-top:4px;'><form method='post' action='/admin/installations/sync-channels/{r['machine_id']}' style='display:inline;margin-right:4px;'><button type='submit' style='padding:2px 6px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;'>Povuci kanale</button></form><a href='/admin/installations/channels/{r['machine_id']}' style='font-size:11px;color:#38bdf8;'>Pregled</a></div></td><td>{badge}</td><td>{form_html}</td></tr>"
 
     return f"""
     <html><head><meta charset="utf-8"><title>Instalacije</title>
@@ -748,6 +748,151 @@ def delete_message(req_id):
     conn.close()
     return redirect("/admin/messages")
 
+
+
+@auth_bp.route("/admin/installations/sync-channels/<machine_id>", methods=["POST"])
+def trigger_sync_channels(machine_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    try:
+        conn.execute("ALTER TABLE installations ADD COLUMN sync_channels INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    conn.execute("UPDATE installations SET sync_channels = 1 WHERE machine_id = ?", (machine_id,))
+    conn.commit()
+    conn.close()
+    return redirect("/admin/installations")
+
+
+@auth_bp.route("/api/telemetry/channels", methods=["POST"])
+def api_telemetry_channels():
+    data = request.get_json(silent=True) or {}
+    mid = (data.get("machine_id") or "").strip()
+    channels = data.get("channels") or []
+    if not mid:
+        return jsonify({"ok": False, "error": "missing machine_id"}), 400
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS remote_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_id TEXT, name TEXT, grp TEXT, url TEXT, backup_url TEXT,
+            logo TEXT, tvg_id TEXT, number INTEGER, enabled INTEGER, updated_at TEXT
+        )
+    """)
+    conn.execute("DELETE FROM remote_channels WHERE machine_id = ?", (mid,))
+    for ch in channels:
+        conn.execute(
+            """INSERT INTO remote_channels
+               (machine_id, name, grp, url, backup_url, logo, tvg_id, number, enabled, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                mid,
+                ch.get("name", ""),
+                ch.get("grp", ""),
+                ch.get("url", ""),
+                ch.get("backup_url", ""),
+                ch.get("logo", ""),
+                ch.get("tvg_id", ""),
+                ch.get("number", 0),
+                ch.get("enabled", 1),
+                now
+            )
+        )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "saved": len(channels)})
+
+
+@auth_bp.route("/admin/installations/channels/<machine_id>")
+def view_remote_channels(machine_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS remote_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_id TEXT, name TEXT, grp TEXT, url TEXT, backup_url TEXT,
+            logo TEXT, tvg_id TEXT, number INTEGER, enabled INTEGER, updated_at TEXT
+        )
+    """)
+    rows = conn.execute(
+        "SELECT * FROM remote_channels WHERE machine_id = ? ORDER BY grp, number, id",
+        (machine_id,)
+    ).fetchall()
+    inst = conn.execute("SELECT hostname FROM installations WHERE machine_id = ?", (machine_id,)).fetchone()
+    conn.close()
+    host = inst["hostname"] if inst else machine_id[:12]
+
+    rows_html = ""
+    for r in rows:
+        burl = f"<br><span style='color:#64748b;font-size:11px;'>Backup: {r['backup_url']}</span>" if r["backup_url"] else ""
+        status = '<span style="color:#16a34a;font-weight:600;">ON</span>' if r["enabled"] else '<span style="color:#dc2626;font-weight:600;">OFF</span>'
+        rows_html += f"<tr><td>{r['number'] or '-'}</td><td><strong>{r['name']}</strong></td><td>{r['grp'] or '-'}</td><td>{status}</td><td style='word-break:break-all;font-size:12px;'>{r['url']}{burl}</td></tr>"
+
+    if not rows_html:
+        rows_html = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:24px;">Nema povučenih kanala. Kliknite "Povuci kanale" na stranici Instalacije i pričekajte do 60 sekundi.</td></tr>'
+
+    return f"""<!doctype html>
+    <html><head><title>Kanali — {host}</title><meta charset="utf-8">
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
+        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
+        .topbar a.blue {{ background: #2563eb; }}
+        .wrap {{ max-width: 1400px; margin: 24px auto; padding: 0 20px; }}
+        .card {{ background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }}
+        .card-header {{ padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 10px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; vertical-align: top; }}
+        th {{ background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; text-transform: uppercase; }}
+    </style></head>
+    <body>
+        <div class="topbar">
+            <div style="font-size:17px;font-weight:700;">📺 Izvori kanala — {host}</div>
+            <div>
+                <a href="/admin/installations">← Natrag na instalacije</a>
+                <a href="/admin/installations/channels/{machine_id}/m3u" class="blue">⬇ Preuzmi .m3u</a>
+            </div>
+        </div>
+        <div class="wrap">
+            <div class="card">
+                <div class="card-header">
+                    <strong>Ukupno povučenih kanala: {len(rows)}</strong>
+                    <span style="font-size:12px;color:#64748b;">Machine ID: {machine_id}</span>
+                </div>
+                <table>
+                    <tr><th>#</th><th>Naziv kanala</th><th>Grupa</th><th>Status</th><th>URL izvora (i backup)</th></tr>
+                    {rows_html}
+                </table>
+            </div>
+        </div>
+    </body></html>"""
+
+
+@auth_bp.route("/admin/installations/channels/<machine_id>/m3u")
+def export_remote_channels_m3u(machine_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    from flask import Response
+    conn = _db()
+    rows = conn.execute(
+        "SELECT * FROM remote_channels WHERE machine_id = ? ORDER BY grp, number, id",
+        (machine_id,)
+    ).fetchall()
+    conn.close()
+    lines = ["#EXTM3U"]
+    for r in rows:
+        lines.append(f'#EXTINF:-1 tvg-id="{r["tvg_id"] or ""}" tvg-logo="{r["logo"] or ""}" group-title="{r["grp"] or ""}",{r["name"]}')
+        lines.append(r["url"] or "")
+    return Response(
+        "
+".join(lines),
+        mimetype="audio/x-mpegurl",
+        headers={"Content-Disposition": f"attachment; filename=channels_{machine_id[:8]}.m3u"}
+    )
+
 def _send_heartbeat_loop():
     import time
     time.sleep(5)
@@ -783,6 +928,20 @@ def _send_heartbeat_loop():
                 try:
                     resp = json.loads(resp_raw)
                     act_key = (resp.get("activate_key") or "").strip().upper()
+                    if resp.get("sync_channels"):
+                        print("[TELEMETRY] Zatraženo povlačenje kanala — šaljem listu...", flush=True)
+                        conn_ch = _db()
+                        ch_rows = conn_ch.execute("SELECT name, grp, url, backup_url, logo, tvg_id, number, enabled FROM channels").fetchall()
+                        conn_ch.close()
+                        ch_list = [dict(x) for x in ch_rows]
+                        ch_payload = json.dumps({"machine_id": get_machine_id(), "channels": ch_list}).encode()
+                        ch_req = urllib.request.Request(
+                            f"{LICENSE_SERVER_URL.rstrip('/')}/api/telemetry/channels",
+                            data=ch_payload,
+                            headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        )
+                        urllib.request.urlopen(ch_req, timeout=20).read()
+                        print(f"[TELEMETRY] Poslano {len(ch_list)} kanala glavnom serveru.", flush=True)
                     if act_key:
                         print(f"[TELEMETRY] Primljen daljinski ključ: {act_key}", flush=True)
                         act_payload = json.dumps({
