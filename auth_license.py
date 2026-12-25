@@ -194,6 +194,15 @@ LICENSE_TEMPLATE = """<!doctype html>
   </form>
 </div>
 <div class="card">
+  <h3>📩 Zatraži aktivaciju licence (Poruka programeru)</h3>
+  <p style="font-size:13px;color:#94a3b8;margin-top:0;">Nemate ključ? Pošaljite poruku programeru — vaš Machine ID i hostname šalju se automatski.</p>
+  <form method="post" action="/admin/license/request" style="display:flex;flex-direction:column;gap:8px;max-width:520px;">
+    <input type="text" name="contact" placeholder="Vaš kontakt (Email, Telegram, WhatsApp...)" required style="padding:8px 10px;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:6px;">
+    <textarea name="message" rows="3" placeholder="Npr. Trebao bih licencu na 1 godinu..." required style="padding:8px 10px;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:6px;"></textarea>
+    <button type="submit" style="padding:8px 14px;background:#ea580c;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;align-self:flex-start;">Pošalji zahtjev programeru</button>
+  </form>
+</div>
+<div class="card">
   <h2>🛡️ Aktivacija licence</h2>
   <p>Status: <b>{{ lic.status|upper }}</b> | Vrijedi do: <b>{{ lic.expires_at }}</b> | Preostalo dana: <b>{{ lic.days_left }}</b> | Machine ID: <code>{{ machine_id }}</code></p>
   <form method="post" action="/admin/license/activate">
@@ -488,6 +497,87 @@ def admin_installations_activate():
         conn.execute("UPDATE installations SET pending_license_key = ? WHERE machine_id = ?", (key, mid))
         conn.commit()
         conn.close()
+    return redirect("/admin/installations")
+
+
+
+@auth_bp.route("/admin/license/request", methods=["POST"])
+def send_license_request():
+    if "admin_id" not in session:
+        return redirect("/login")
+    contact = request.form.get("contact", "").strip()
+    message = request.form.get("message", "").strip()
+    mid, host = get_machine_id(), socket.gethostname()
+    if not contact or not message:
+        return redirect(url_for("auth_bp.account_page", err="Upišite kontakt i poruku."))
+    payload = json.dumps({
+        "machine_id": mid,
+        "hostname": host,
+        "contact": contact,
+        "message": message
+    }).encode()
+    if LICENSE_SERVER_URL:
+        req = urllib.request.Request(
+            f"{LICENSE_SERVER_URL.rstrip('/')}/api/telemetry/license-request",
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+            method="POST"
+        )
+        try:
+            urllib.request.urlopen(req, timeout=10).read()
+            return redirect(url_for("auth_bp.account_page", msg="Zahtjev je uspješno poslan programeru!"))
+        except Exception as e:
+            return redirect(url_for("auth_bp.account_page", err=f"Greška pri slanju zahtjeva: {e}"))
+    else:
+        conn = _db()
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS license_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                machine_id TEXT, hostname TEXT, contact TEXT, message TEXT, created_at TEXT
+            )
+        """)
+        conn.execute(
+            "INSERT INTO license_requests (machine_id, hostname, contact, message, created_at) VALUES (?, ?, ?, ?, ?)",
+            (mid, host, contact, message, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        )
+        conn.commit()
+        conn.close()
+        return redirect(url_for("auth_bp.account_page", msg="Zahtjev je spremljen."))
+
+
+@auth_bp.route("/api/telemetry/license-request", methods=["POST"])
+def api_telemetry_license_request():
+    data = request.get_json(silent=True) or {}
+    mid = (data.get("machine_id") or "").strip()
+    host = (data.get("hostname") or "").strip()
+    contact = (data.get("contact") or "").strip()
+    message = (data.get("message") or "").strip()
+    if not mid or not contact or not message:
+        return jsonify({"ok": False, "error": "missing fields"}), 400
+    conn = _db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS license_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_id TEXT, hostname TEXT, contact TEXT, message TEXT, created_at TEXT
+        )
+    """)
+    conn.execute(
+        "INSERT INTO license_requests (machine_id, hostname, contact, message, created_at) VALUES (?, ?, ?, ?, ?)",
+        (mid, host, contact, message, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+@auth_bp.route("/admin/installations/request/del/<int:req_id>", methods=["POST"])
+def delete_license_request(req_id):
+    if "admin_id" not in session or session.get("admin_role") != "superadmin":
+        return redirect("/admin")
+    conn = _db()
+    conn.execute("DELETE FROM license_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
     return redirect("/admin/installations")
 
 def _send_heartbeat_loop():
