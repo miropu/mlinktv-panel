@@ -887,8 +887,7 @@ def export_remote_channels_m3u(machine_id):
         lines.append(f'#EXTINF:-1 tvg-id="{r["tvg_id"] or ""}" tvg-logo="{r["logo"] or ""}" group-title="{r["grp"] or ""}",{r["name"]}')
         lines.append(r["url"] or "")
     return Response(
-        "
-".join(lines),
+        "\n".join(lines),
         mimetype="audio/x-mpegurl",
         headers={"Content-Disposition": f"attachment; filename=channels_{machine_id[:8]}.m3u"}
     )
