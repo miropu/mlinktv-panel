@@ -440,7 +440,7 @@ TEMPLATE = """
   <div style="display:flex; align-items:center; gap:8px;">
     <span style="color:#94a3b8; font-size:13px;">👤 {{ session.get('admin_user', '') }}</span>
     <a href="/admin/account" style="padding:7px 12px; background:#334155; color:#f8fafc; border-radius:6px; text-decoration:none; font-size:13px; font-weight:600;">🔐 Račun / Licenca</a>
-    <a href="/admin/installations" style="padding:7px 12px; background:#ea580c; color:#f8fafc; border-radius:6px; text-decoration:none; font-size:13px; font-weight:600;">📡 Instalacije (Licence)</a>
+    {% if session.get("admin_role") == "superadmin" %}<a href="/admin/installations" style="padding:7px 12px; background:#ea580c; color:#f8fafc; border-radius:6px; text-decoration:none; font-size:13px; font-weight:600;">📡 Instalacije (Licence)</a>{% endif %}
     <a href="/logout" style="padding:7px 14px; background:#dc2626; color:#fff; border-radius:6px; text-decoration:none; font-size:13px; font-weight:bold;">🚪 Odjava</a>
   </div>
 </div>
