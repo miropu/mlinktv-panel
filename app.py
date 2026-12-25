@@ -74,6 +74,80 @@ def init_db():
         )
     """)
 
+    
+    conn.execute("""CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY, value TEXT
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE,
+        password TEXT,
+        active INTEGER DEFAULT 1,
+        expires TEXT,
+        last_ip TEXT,
+        last_seen TEXT
+    , mac TEXT DEFAULT '', packages TEXT DEFAULT 'ALL,VOD', allowed_categories TEXT DEFAULT '*', allow_radio INTEGER DEFAULT 1, allow_vod INTEGER DEFAULT 1, allowed_groups TEXT DEFAULT '')""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT,
+        grp TEXT,
+        url TEXT,
+        backup_url TEXT,
+        logo TEXT,
+        tvg_id TEXT,
+        use_backup INTEGER DEFAULT 0
+    , number INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS vod (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT,
+        grp TEXT,
+        url TEXT,
+        poster TEXT
+    , overview TEXT DEFAULT '', director TEXT DEFAULT '', year TEXT DEFAULT '', cast TEXT DEFAULT '', duration TEXT DEFAULT '', age_rating TEXT DEFAULT '')""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS packages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    groups_csv TEXT DEFAULT '',
+    include_vod INTEGER DEFAULT 0
+)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    sort_order INTEGER DEFAULT 0
+)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS radio (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    number INTEGER DEFAULT 0,
+    url TEXT NOT NULL
+)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS admins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'admin',
+    created_by INTEGER,
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS license (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        status TEXT NOT NULL DEFAULT 'demo',
+        license_key TEXT DEFAULT '',
+        demo_started TEXT,
+        expires_at TEXT
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS license_keys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key_code TEXT UNIQUE NOT NULL,
+        duration TEXT NOT NULL,      -- '30d', '1y', '3y', '5y', 'unlimited'
+        days INTEGER NOT NULL,       -- 30, 365, 1095, 1825, 0 (za unlimited)
+        used INTEGER DEFAULT 0,      -- 0 = slobodan, 1 = iskorišten
+        used_by TEXT DEFAULT '',
+        used_at TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    , machine_id TEXT DEFAULT '', hostname TEXT DEFAULT '', client_ip TEXT DEFAULT '')""")
+
     conn.commit()
     conn.close()
 
