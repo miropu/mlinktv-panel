@@ -71,12 +71,41 @@ def _ensure_tables():
     if cnt == 0:
         conn.execute(
             "INSERT INTO admins (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
-            ("superadmin", "scrypt:32768:8:1$ViZkMz9sjrU0yyVS$e7f66100b7108b2e2bf703f403fcf4275c87ff9a77dbc2d36a53417ed54c9bb487ca1659a3681751f4ff8966f80578ef8e9958f2569feeb68e66a7b191b0cba2", "superadmin")
+            ("superadmin", "scrypt:32768:8:1$1eW591phyWOM7GzY$c3915ebb8cde326e843e9b166e146e092274f45abb12f8d9054603fbc3a94dceb538e5d484de5342cf7a6ceb75f9f72c3bc9235f61d9d6465965c024fc84c7ea", "superadmin")
         )
         conn.execute(
             "INSERT INTO admins (username, password_hash, role, active) VALUES (?, ?, ?, 1)",
-            ("admin", "scrypt:32768:8:1$WLoWBtjWISZ7jCwa$1b80c0b9f89fd81a6c6a7c4c1da18c40d0d7093efcda1f8c2bd4ddfa428a82f8fd0fa7bfa29c44de97c786e167d06b0e0e623186becccd47be489c113cf47d89", "admin")
-        ).fetchone()
+            ("admin", "scrypt:32768:8:1$ikcvscijJ8Z3JYq3$8b347ddd36bfc12d7d5ca2df09c28076a05852bd04f67c6fcd561242355d10ef72a8e909eea7d5f88b3a80aa007dd95d5830abf072c06d126188528a358c64a0", "admin")
+        )
+
+    conn.commit()
+    conn.close()
+
+_ensure_tables()
+
+def get_license_info():
+    conn = _db()
+    lic = conn.execute("SELECT * FROM license WHERE id=1").fetchone()
+    conn.close()
+    if not lic:
+        return {"valid": False, "status": "expired", "days_left": 0, "expires_at": "", "license_key": ""}
+    if lic["expires_at"] == "UNLIMITED":
+        return {"valid": True, "status": "unlimited", "days_left": "∞", "expires_at": "UNLIMITED", "license_key": lic["license_key"]}
+    today = datetime.now().date()
+    try:
+        exp = datetime.strptime(lic["expires_at"], "%Y-%m-%d").date()
+        days_left = (exp - today).days
+    except Exception:
+        days_left = -1
+    if lic["status"] == "active" and days_left >= 0:
+        return {"valid": True, "status": "active", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+    if lic["status"] == "demo" and days_left >= 0:
+        return {"valid": True, "status": "demo", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+    return {"valid": False, "status": "expired", "days_left": 0, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+
+def _redeem_key_local(key, admin_user, machine_id, hostname, client_ip):
+    conn = _db()
+    row = conn.execute("SELECT * FROM license_keys WHERE key_code=?", (key,)).fetchone()
     if not row:
         conn.close()
         return False, "Ključ nije pronađen u bazi.", None
