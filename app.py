@@ -1,3 +1,4 @@
+import subprocess
 import sqlite3
 from datetime import datetime
 from flask import jsonify, Flask, request, redirect, Response, render_template_string, url_for, abort
@@ -484,6 +485,71 @@ TEMPLATE = """
   </table>
 </div>
 <div id="tab-settings" class="tab-content card">
+<div class="card" style="margin-top:20px; border-left:4px solid #f59e0b;">
+  <h3 style="margin-top:0;">Nadogradnja sustava (GitHub)</h3>
+  <p style="font-size:13px;color:#555;margin:6px 0 12px 0;">
+    Povlači najnoviju verziju koda s GitHuba. Baza podataka i korisnici ostaju netaknuti.
+  </p>
+  <div id="update-status" style="margin-bottom:10px;font-size:13px;font-weight:bold;color:#334155;"></div>
+  <button type="button" class="btn btn-blue" onclick="checkPanelUpdate()">Provjeri update</button>
+  <button type="button" id="btn-do-update" class="btn btn-green" style="display:none;margin-left:8px;background:#16a34a;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;" onclick="runPanelUpdate()">Nadogradi sada</button>
+</div>
+<script>
+function checkPanelUpdate() {
+  var st = document.getElementById('update-status');
+  var btn = document.getElementById('btn-do-update');
+  st.textContent = 'Provjeravam GitHub...';
+  fetch('/admin/update/check')
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) {
+        st.style.color = '#dc2626';
+        st.textContent = 'Greška: ' + d.error;
+        return;
+      }
+      if (d.update_available) {
+        st.style.color = '#d97706';
+        st.textContent = 'Dostupna je nova verzija! (lokalno: ' + d.local + ' → novo: ' + d.remote + ', +' + d.behind + ' izmjena)';
+        btn.style.display = 'inline-block';
+      } else {
+        st.style.color = '#16a34a';
+        st.textContent = 'Panel je ažuran (verzija: ' + d.local + ').';
+        btn.style.display = 'none';
+      }
+    })
+    .catch(e => {
+      st.style.color = '#dc2626';
+      st.textContent = 'Greška u vezi: ' + e;
+    });
+}
+function runPanelUpdate() {
+  if (!confirm('Želiš li nadograditi panel i restartati servis? Baza ostaje netaknuta.')) return;
+  var st = document.getElementById('update-status');
+  var btn = document.getElementById('btn-do-update');
+  btn.disabled = true;
+  st.style.color = '#2563eb';
+  st.textContent = 'Preuzimam nadogradnju i restartam panel...';
+  fetch('/admin/update/run', { method: 'POST' })
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) {
+        st.style.color = '#dc2626';
+        st.textContent = 'Greška: ' + d.error;
+        btn.disabled = false;
+        return;
+      }
+      st.style.color = '#16a34a';
+      st.textContent = d.message;
+      setTimeout(() => location.reload(), 4500);
+    })
+    .catch(e => {
+      st.style.color = '#16a34a';
+      st.textContent = 'Restart u tijeku, osvježavam stranicu...';
+      setTimeout(() => location.reload(), 4500);
+    });
+}
+</script>
+
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG &amp; TMDB)</h2>
   <form method="post" action="/admin/epg" style="margin-bottom:14px;">
     <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://tvoj-epg.com/guide.xml" style="width:65%;">
@@ -670,6 +736,7 @@ EDIT_USER_TEMPLATE = """
     </label>
     {% endfor %}
   </div>
+
 </div>
 
 <button type="submit">Spremi promjene</button>
@@ -1151,6 +1218,38 @@ setInterval(loadOnline, 5000);
 </body>
 </html>"""
 
+
+
+@app.route("/admin/update/check")
+def check_update():
+    try:
+        subprocess.run(["git", "-C", "/opt/iptvpanel", "fetch", "origin", "main"], check=True, timeout=20, capture_output=True)
+        local_hash = subprocess.check_output(["git", "-C", "/opt/iptvpanel", "rev-parse", "--short", "HEAD"], text=True).strip()
+        remote_hash = subprocess.check_output(["git", "-C", "/opt/iptvpanel", "rev-parse", "--short", "origin/main"], text=True).strip()
+        behind = subprocess.check_output(["git", "-C", "/opt/iptvpanel", "rev-list", "--count", "HEAD..origin/main"], text=True).strip()
+        return {
+            "ok": True,
+            "local": local_hash,
+            "remote": remote_hash,
+            "update_available": int(behind) > 0,
+            "behind": int(behind)
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}, 500
+
+@app.route("/admin/update/run", methods=["POST"])
+def run_update():
+    try:
+        subprocess.run(["git", "-C", "/opt/iptvpanel", "fetch", "origin", "main"], check=True, timeout=30, capture_output=True)
+        subprocess.run(["git", "-C", "/opt/iptvpanel", "reset", "--hard", "origin/main"], check=True, timeout=30, capture_output=True)
+        check = subprocess.run(["python3", "-m", "py_compile", "/opt/iptvpanel/app.py"], capture_output=True, text=True)
+        if check.returncode != 0:
+            return {"ok": False, "error": "Greška u sintaksi: " + check.stderr}, 500
+        # Restart servisa s malim kašnjenjem da preglednik dobije odgovor
+        subprocess.Popen(["bash", "-c", "sleep 2 && systemctl restart iptvpanel"])
+        return {"ok": True, "message": "Panel je nadograđen! Servis se restarta za 2 sekunde..."}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}, 500
 
 if __name__ == "__main__":
     init_db()
