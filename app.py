@@ -44,7 +44,8 @@ def init_db():
         logo TEXT,
         tvg_id TEXT,
         use_backup INTEGER DEFAULT 0
-    )""")
+    ,
+        number INTEGER DEFAULT 0)""")
     c.execute("""CREATE TABLE IF NOT EXISTS vod (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT,
