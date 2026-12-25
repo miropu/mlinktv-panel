@@ -377,11 +377,11 @@ def activate_license():
                 ok, msg, exp_str = data.get("ok"), data.get("message", ""), data.get("expires_at")
         except urllib.error.HTTPError as e:
             raw = e.read().decode("utf-8", errors="ignore")
-        try:
-            data = json.loads(raw)
-        except Exception:
-            return redirect(url_for("auth_bp.account_page", msg=f"Greška s glavnog servera (HTTP {e.code})"))
-            return redirect(url_for("auth_bp.account_page", err=data.get("message", "Ključ odbijen.")))
+            try:
+                data = json.loads(raw)
+                return redirect(url_for("auth_bp.account_page", err=data.get("message", "Ključ odbijen.")))
+            except Exception:
+                return redirect(url_for("auth_bp.account_page", err=f"Greška s glavnog servera (HTTP {e.code})"))
         except Exception as e:
             return redirect(url_for("auth_bp.account_page", err=f"Greška pri spajanju na licencni server: {e}"))
     else:
