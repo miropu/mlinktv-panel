@@ -11,19 +11,31 @@ Moderni IPTV panel s ugrađenim sustavom za **one-click nadogradnju putem GitHub
 * Instaliran `git`, `python3` i `python3-pip` (ili `venv`)
 * Pristup repozitoriju `miropu/mlinktv-panel` (SSH ključ ili token)
 
-## 1. Instalacija na novo računalo / server
-
-Poveži se na server putem terminala i pokreni:
-
-```bash
-# 1. Ažuriranje sustava i instalacija alata
-sudo apt update && sudo apt install -y git python3 python3-pip python3-venv
-
-# 2. Kloniranje repozitorija u /opt/iptvpanel
-sudo mkdir -p /opt
+# 1. Pređi u /opt i kloniraj preko HTTPS-a (bez SSH ključa)
 cd /opt
-sudo git clone git@github.com:miropu/mlinktv-panel.git iptvpanel
+git clone https://github.com/miropu/mlinktv-panel.git iptvpanel
 cd /opt/iptvpanel
 
-# 3. (Opcionalno) Instalacija Python biblioteka
-pip3 install flask requests
+# 2. Instaliraj Python pakete preko apt (zaobilazi PEP 668 grešku)
+apt install -y python3-flask python3-requests
+
+# 3. Kreiraj i pokreni systemd servis
+cat <<'EOF' > /etc/systemd/system/iptvpanel.service
+[Unit]
+Description=mLinkTV IPTV Panel
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/opt/iptvpanel
+ExecStart=/usr/bin/python3 /opt/iptvpanel/app.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now iptvpanel
+systemctl status iptvpanel --no-pager
