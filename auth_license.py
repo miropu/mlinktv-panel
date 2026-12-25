@@ -356,14 +356,18 @@ def activate_license():
         payload = json.dumps({"license_key": key, "admin_user": user, "machine_id": mid, "hostname": host}).encode()
         req = urllib.request.Request(
             f"{LICENSE_SERVER_URL.rstrip('/')}/api/license/activate",
-            data=payload, headers={"Content-Type": "application/json"}, method="POST"
+            data=payload, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}, method="POST"
         )
         try:
             with urllib.request.urlopen(req, timeout=8) as resp:
                 data = json.loads(resp.read().decode())
                 ok, msg, exp_str = data.get("ok"), data.get("message", ""), data.get("expires_at")
         except urllib.error.HTTPError as e:
-            data = json.loads(e.read().decode())
+            raw = e.read().decode("utf-8", errors="ignore")
+        try:
+            data = json.loads(raw)
+        except Exception:
+            return redirect(url_for("auth_bp.account_page", msg=f"Greška s glavnog servera (HTTP {e.code})"))
             return redirect(url_for("auth_bp.account_page", err=data.get("message", "Ključ odbijen.")))
         except Exception as e:
             return redirect(url_for("auth_bp.account_page", err=f"Greška pri spajanju na licencni server: {e}"))
