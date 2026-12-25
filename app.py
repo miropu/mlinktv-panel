@@ -59,6 +59,12 @@ def init_db():
         conn.execute("ALTER TABLE users ADD COLUMN allowed_groups TEXT DEFAULT ''")
     except Exception:
         pass
+    
+    try:
+        conn.execute("ALTER TABLE channels ADD COLUMN number INTEGER DEFAULT 0")
+    except Exception:
+        pass
+
     conn.commit()
     conn.close()
 
