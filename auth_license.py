@@ -142,15 +142,48 @@ def _redeem_key_local(key, admin_user, machine_id, hostname, client_ip):
 LOGIN_TEMPLATE = """<!doctype html>
 <html lang="hr"><head><meta charset="utf-8"><title>Prijava — mLinkTV</title>
 <style>
-  body { background:#0f172a; color:#f8fafc; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
-  .box { background:#1e293b; border:1px solid #334155; padding:32px; border-radius:12px; width:340px; }
-  h1 { margin:0 0 18px 0; font-size:22px; }
-  input { width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc; }
-  button { width:100%; padding:10px; background:#f97316; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer; }
-  .err { background:#7f1d1d; color:#fecaca; padding:8px 10px; border-radius:6px; margin-bottom:12px; font-size:13px; }
-  .info { font-size:12px; color:#94a3b8; margin-top:14px; text-align:center; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: radial-gradient(circle at 65% 85%, #8b1e6b 0%, #3a2b7a 42%, #1d2b64 100%);
+    color: #fff;
+  }
+  .box { width: 320px; text-align: center; }
+  .logo {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin-bottom: 26px; font-size: 28px; font-weight: 700;
+    letter-spacing: 2px; color: #ffffff;
+  }
+  .logo-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 36px; background: #ffd22b; color: #1d2b64;
+    border-radius: 6px; font-size: 24px; font-weight: 900; letter-spacing: 0;
+  }
+  input {
+    width: 100%; padding: 11px 14px; margin-bottom: 12px;
+    border-radius: 4px; border: 2px solid transparent;
+    background: #ffffff; color: #1f2937; font-size: 14px; outline: none;
+  }
+  input:focus { border-color: #ffd22b; }
+  button {
+    width: 100%; padding: 11px; margin-top: 6px;
+    background: #ffd22b; color: #1f2937; border: none;
+    border-radius: 4px; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+  }
+  button:hover { background: #f5c400; }
+  .err {
+    background: rgba(185, 28, 28, 0.9); color: #fff;
+    padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; font-size: 13px;
+  }
+  .info { font-size: 12px; color: rgba(255, 255, 255, 0.72); margin-top: 16px; }
 </style></head><body><div class="box">
-  <h1>🔐 mLinkTV Prijava</h1>
+  <div class="logo"><span class="logo-badge">M</span><span>mLinkTV</span></div>
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
   <form method="post">
     <input name="username" placeholder="Korisničko ime" required autofocus>
