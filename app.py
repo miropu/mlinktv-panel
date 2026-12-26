@@ -933,7 +933,11 @@ EDIT_CHANNEL_TEMPLATE = """
     <input type="text" name="backup_url" value="{{ ch.backup_url or '' }}">
 
     <label>Logo URL</label>
-    <input type="text" name="logo" value="{{ ch.logo or '' }}">
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input id="edit_logo_url" type="text" name="logo" value="{{ ch.logo or '' }}" oninput="updateLogoPreview()" style="flex:1;">
+      <button type="button" onclick="openLogoPicker()" style="background:#4a4e91;margin:0;white-space:nowrap;">🖼️ Odaberi logo</button>
+    </div>
+    <img id="logo_preview" src="{{ ch.logo or '' }}" style="margin-top:8px;max-height:52px;max-width:140px;object-fit:contain;border:1px solid #cbd5e1;border-radius:4px;padding:4px;{% if not ch.logo %}display:none;{% endif %}">
 
     <label>EPG tvg-id</label>
     <input type="text" name="tvg_id" list="epg_channels_list" value="{{ ch.tvg_id or '' }}" placeholder="Odaberi ili upiši EPG kanal...">
@@ -948,7 +952,43 @@ EDIT_CHANNEL_TEMPLATE = """
     <a class="btn btn-gray" href="/admin">Odustani</a>
   </form>
 </div>
-<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV </body>bull; Kreirao Miro</div></body>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV &bull; Kreirao Miro</div>
+<div id="logo-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;">
+  <div style="background:#fff;width:100%;max-width:780px;max-height:85vh;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;">
+    <div style="background:#252c61;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+      <strong>Odaberi logo</strong>
+      <button type="button" onclick="document.getElementById('logo-modal').style.display='none'" style="margin:0;padding:4px 10px;background:#4a4e91;color:#fff;">✕</button>
+    </div>
+    <input id="logo-search" type="text" placeholder="Traži logo..." oninput="filterLogos()" style="margin:12px 16px;padding:8px;border:1px solid #cbd5e1;border-radius:4px;">
+    <div id="logo-grid" style="padding:12px 16px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;background:#f4f5f7;"></div>
+  </div>
+</div>
+<script>
+let allLogos=[];
+function updateLogoPreview(){
+  const u=document.getElementById('edit_logo_url').value.trim(),i=document.getElementById('logo_preview');
+  if(u){i.src=u;i.style.display='inline-block';}else{i.style.display='none';}
+}
+async function openLogoPicker(){
+  document.getElementById('logo-modal').style.display='flex';
+  if(!allLogos.length){const r=await fetch('/admin/api/logos');allLogos=(await r.json()).logos||[];}
+  renderLogos(allLogos);
+}
+function filterLogos(){
+  const q=document.getElementById('logo-search').value.toLowerCase().trim();
+  renderLogos(q?allLogos.filter(l=>l.name.toLowerCase().includes(q)):allLogos);
+}
+function renderLogos(list){
+  const g=document.getElementById('logo-grid');
+  g.innerHTML=list.length?list.map(l=>`<div onclick="selectLogo('${l.url}')" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:8px;cursor:pointer;text-align:center;"><img src="${l.url}" loading="lazy" style="height:40px;max-width:100%;object-fit:contain;"><div style="font-size:10px;word-break:break-all;margin-top:4px;">${l.name.replace(/\.[^.]+$/,'')}</div></div>`).join(''):'<div style="grid-column:1/-1;text-align:center;color:#64748b;">Nema logotipa.</div>';
+}
+function selectLogo(u){
+  document.getElementById('edit_logo_url').value=u;
+  updateLogoPreview();
+  document.getElementById('logo-modal').style.display='none';
+}
+</script>
+</body>
 </html>
 """
 
@@ -1083,7 +1123,50 @@ EDIT_VOD_TEMPLATE = """
     <a class="btn btn-gray" href="/admin">Odustani</a>
   </form>
 </div>
-<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV </body>bull; Kreirao Miro</div></body>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV <script>
+async function fetchTMDBEdit() {
+  const titleEl = document.getElementById('edit_title') || document.querySelector('input[name="title"]');
+  const q = titleEl ? titleEl.value.trim() : '';
+  if (!q) { alert('Upiši naziv filma prvo!'); return; }
+  try {
+    const r = await fetch('/admin/tmdb/search?q=' + encodeURIComponent(q));
+    const d = await r.json();
+    if (d.error) { alert(d.error); return; }
+
+    const setField = (selectors, val) => {
+      for (const sel of selectors) {
+        const el = document.querySelector(sel);
+        if (el) { el.value = val || ''; return; }
+      }
+    };
+
+    setField(['#edit_title', 'input[name="title"]'], d.title || q);
+    setField(['#edit_grp', 'input[name="grp"]'], d.grp || 'Filmovi');
+    setField(['#edit_poster', 'input[name="poster"]'], d.poster);
+    setField(['#edit_overview', 'textarea[name="overview"]', 'input[name="overview"]'], d.overview);
+    setField(['#edit_director', 'input[name="director"]'], d.director);
+    setField(['#edit_year', 'input[name="year"]'], d.year);
+    setField(['#edit_cast', 'input[name="cast"]', 'input[name="actors"]', 'textarea[name="cast"]'], d.actors);
+    setField(['#edit_duration', 'input[name="duration"]'], d.duration);
+
+    const ageEl = document.querySelector('select[name="age_rating"], input[name="age_rating"]');
+    if (ageEl && d.age_rating) {
+      const raw = String(d.age_rating).toUpperCase().trim();
+      let mapped = '';
+      if (['G', 'U', '0', 'ALL', 'TP', 'AL'].includes(raw)) mapped = 'Svi uzrasti';
+      else if (['PG', '6', '7', '7+'].includes(raw)) mapped = '7+';
+      else if (['PG-13', '12', '12A', '12+', '13'].includes(raw)) mapped = '12+';
+      else if (['15', '15+', '16', '16+'].includes(raw)) mapped = '15+';
+      else if (['R', 'NC-17', '18', '18+'].includes(raw)) mapped = '18+';
+      else mapped = d.age_rating;
+      ageEl.value = mapped;
+    }
+  } catch (e) {
+    alert('Greška pri dohvatu s TMDB: ' + e);
+  }
+}
+</script>
+</body>bull; Kreirao Miro</div></body>
 </html>
 """
 
@@ -1347,6 +1430,15 @@ def del_vod(vid):
     return redirect(url_for("admin"))
 
 
+
+@app.route("/admin/api/logos")
+def api_logos():
+    import os
+    d = "/opt/iptvpanel/static/logos"
+    os.makedirs(d, exist_ok=True)
+    files = sorted([f for f in os.listdir(d) if f.lower().endswith((".png",".jpg",".jpeg",".webp",".svg"))])
+    return jsonify({"logos": [{"name": f, "url": f"/static/logos/{f}"} for f in files]})
+
 @app.route("/admin/tmdb/search")
 def tmdb_search():
     query = request.args.get("q", "").strip()
@@ -1393,11 +1485,64 @@ def tmdb_search():
             }
             genre = g_map.get(m["genre_ids"][0], "Filmovi")
 
+        # Dohvati detalje filma (trajanje, redatelj, glumci, dobna oznaka)
+        director = ""
+        actors = ""
+        duration = ""
+        age_rating = ""
+        year = (m.get("release_date") or "")[:4]
+
+        try:
+            r_det = requests.get(
+                f"https://api.themoviedb.org/3/movie/{m['id']}",
+                params={
+                    "api_key": api_key,
+                    "language": "hr-HR",
+                    "append_to_response": "credits,release_dates"
+                },
+                timeout=6
+            )
+            det = r_det.json()
+            if det.get("runtime"):
+                duration = f"{det['runtime']} min"
+            if not year and det.get("release_date"):
+                year = det["release_date"][:4]
+            if not overview and det.get("overview"):
+                overview = det["overview"]
+
+            credits = det.get("credits", {})
+            crew = credits.get("crew", [])
+            cast = credits.get("cast", [])
+            dirs = [person["name"] for person in crew if person.get("job") == "Director"]
+            director = ", ".join(dirs[:2])
+            actors = ", ".join([person["name"] for person in cast[:6]])
+
+            rd_list = det.get("release_dates", {}).get("results", [])
+            for cc in ("HR", "US", "GB", "DE"):
+                for item in rd_list:
+                    if item.get("iso_3166_1") == cc:
+                        for rd in item.get("release_dates", []):
+                            cert = (rd.get("certification") or "").strip()
+                            if cert:
+                                age_rating = cert
+                                break
+                    if age_rating:
+                        break
+                if age_rating:
+                    break
+        except Exception:
+            pass
+
         return jsonify({
             "title": m.get("title", query),
             "poster": poster,
             "grp": genre,
-            "overview": overview
+            "overview": overview,
+            "director": director,
+            "year": year,
+            "actors": actors,
+            "duration": duration,
+            "age_rating": age_rating
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
