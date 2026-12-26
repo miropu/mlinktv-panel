@@ -85,3 +85,43 @@ def plex_device_xml():
     </device>
 </root>"""
     return Response(xml, mimetype="application/xml")
+
+@plex_bp.route("/plex/epg.xml")
+def plex_epg_xml():
+    import urllib.request
+    import xml.etree.ElementTree as ET
+
+    urls = []
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        for key in ("epg_url", "epg_url_2", "epg_url_3"):
+            row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+            if row and row[0] and row[0].strip():
+                urls.append(row[0].strip())
+        conn.close()
+    except Exception:
+        pass
+
+    if not urls:
+        return "Nema konfiguriranih EPG linkova.", 404
+
+    merged_tv = ET.Element("tv")
+    seen_channels = set()
+
+    for u in urls:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+            raw = urllib.request.urlopen(req, timeout=30).read()
+            root = ET.fromstring(raw)
+            for ch in root.findall("channel"):
+                cid = ch.get("id")
+                if cid and cid not in seen_channels:
+                    seen_channels.add(cid)
+                    merged_tv.append(ch)
+            for prog in root.findall("programme"):
+                merged_tv.append(prog)
+        except Exception as e:
+            print(f"[EPG] Greška pri preuzimanju {u}: {e}", flush=True)
+
+    xml_bytes = ET.tostring(merged_tv, encoding="utf-8", xml_declaration=True)
+    return Response(xml_bytes, mimetype="application/xml")

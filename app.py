@@ -650,9 +650,22 @@ function runPanelUpdate() {
 </script>
 
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG &amp; TMDB)</h2>
-  <form method="post" action="/admin/epg" style="margin-bottom:14px;">
-    <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://tvoj-epg.com/guide.xml" style="width:65%;">
-    <button type="submit">Spremi EPG link</button>
+  <form method="post" action="/admin/epg" style="margin-bottom:14px;display:flex;flex-direction:column;gap:8px;max-width:780px;">
+    <div>
+      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 1 (primarni)</label>
+      <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://epgshare01.online/epgshare01/epg_ripper_HR1.txt" style="width:100%;box-sizing:border-box;">
+    </div>
+    <div>
+      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 2 (npr. RS / SR)</label>
+      <input type="text" name="epg_url_2" value="{{ epg_url_2 }}" placeholder="https://tvoj-epg-2.com/guide.xml" style="width:100%;box-sizing:border-box;">
+    </div>
+    <div>
+      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 3 (npr. BA / SI / ostalo)</label>
+      <input type="text" name="epg_url_3" value="{{ epg_url_3 }}" placeholder="https://tvoj-epg-3.com/guide.xml" style="width:100%;box-sizing:border-box;">
+    </div>
+    <div style="margin-top:4px;">
+      <button type="submit">Spremi EPG linkove</button>
+    </div>
   </form>
   <hr style="border:0;border-top:1px solid #334155;margin:20px 0;">
   <h2>📂 Grupe / Kategorije</h2>
@@ -974,6 +987,14 @@ def save_epg():
     conn.execute("UPDATE settings SET value=? WHERE key='epg_url'", (request.form.get("epg_url", ""),))
     conn.commit()
     conn.close()
+    
+    u2 = (request.form.get("epg_url_2") or "").strip()
+    u3 = (request.form.get("epg_url_3") or "").strip()
+    c_epg = db()
+    c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_2', ?)", (u2,))
+    c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_3', ?)", (u3,))
+    c_epg.commit()
+    c_epg.close()
     return redirect(url_for("admin"))
 
 # Korisnici
