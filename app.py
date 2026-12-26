@@ -591,6 +591,7 @@ TEMPLATE = """
   <button class="tab-btn" data-tab="vod" onclick="openTab('vod')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg> Videoteka ({{ vods|length }})</button>
   <button class="tab-btn" data-tab="radio" onclick="openTab('radio')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio ({{ radios|length }})</button>
   <button class="tab-btn" data-tab="settings" onclick="openTab('settings')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG / TMDB)</button>
+  <button class="tab-btn" data-tab="update" onclick="openTab('update')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Nadogradnja sustava <span id="update-badge" style="display:none;background:#f97316;color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;margin-left:auto;"></span></button>
   <a href="/admin/online" id="online-nav-btn" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-flex;align-items:center;gap:6px;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online (<span id="online-cnt">...</span>)</a>
     {% if session.get("admin_role") == "superadmin" %}
     <a href="/admin/messages" class="nav-item" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none;padding:10px 14px;margin-top:4px;border-radius:6px;color:#334155;font-weight:500;">
@@ -724,42 +725,56 @@ TEMPLATE = """
     {% endfor %}
   </table>
 </div>
-<div id="tab-settings" class="tab-content card">
-<div class="card" style="margin-top:20px; border-left:4px solid #f59e0b;">
-  <h3 style="margin-top:0;">Nadogradnja sustava (GitHub)</h3>
+<div id="tab-update" class="tab-content card">
+<div class="card" style="margin-top:20px; border-left:4px solid #ffd22b;">
+  <h3 style="margin-top:0;">Nadogradnja sustava</h3>
   <p style="font-size:13px;color:#555;margin:6px 0 12px 0;">
-    Povlači najnoviju verziju koda s GitHuba. Baza podataka i korisnici ostaju netaknuti.
+    Povlači najnoviju verziju koda. Baza podataka i korisnici ostaju netaknuti.
   </p>
   <div id="update-status" style="margin-bottom:10px;font-size:13px;font-weight:bold;color:#334155;"></div>
-  <button type="button" class="btn btn-blue" onclick="checkPanelUpdate()">Provjeri update</button>
+  <button type="button" class="btn btn-primary" onclick="checkPanelUpdate()">Provjeri update</button>
   <button type="button" id="btn-do-update" class="btn btn-green" style="display:none;margin-left:8px;background:#16a34a;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;" onclick="runPanelUpdate()">Nadogradi sada</button>
 </div>
 <script>
-function checkPanelUpdate() {
+function checkPanelUpdate(silent) {
   var st = document.getElementById('update-status');
   var btn = document.getElementById('btn-do-update');
-  st.textContent = 'Provjeravam GitHub...';
+  var badge = document.getElementById('update-badge');
+  if (!silent && st) st.textContent = 'Provjeravam ...';
   fetch('/admin/update/check')
     .then(r => r.json())
     .then(d => {
       if (!d.ok) {
-        st.style.color = '#dc2626';
-        st.textContent = 'Greška: ' + d.error;
+        if (!silent && st) {
+          st.style.color = '#dc2626';
+          st.textContent = 'Greška: ' + d.error;
+        }
         return;
       }
-      if (d.update_available) {
-        st.style.color = '#e0a800';
-        st.textContent = 'Dostupna je nova verzija! (lokalno: ' + d.local + ' → novo: ' + d.remote + ', +' + d.behind + ' izmjena)';
-        btn.style.display = 'inline-block';
+      if (d.update_available && d.behind > 0) {
+        if (badge) {
+          badge.textContent = d.behind;
+          badge.style.display = 'inline-block';
+        }
+        if (st) {
+          st.style.color = '#e0a800';
+          st.textContent = 'Dostupna je nova verzija! (lokalno: ' + d.local + ' → novo: ' + d.remote + ', +' + d.behind + ' izmjena)';
+        }
+        if (btn) btn.style.display = 'inline-block';
       } else {
-        st.style.color = '#16a34a';
-        st.textContent = 'Panel je ažuran (verzija: ' + d.local + ').';
-        btn.style.display = 'none';
+        if (badge) badge.style.display = 'none';
+        if (st) {
+          st.style.color = '#16a34a';
+          st.textContent = 'Panel je ažuran (verzija: ' + d.local + ').';
+        }
+        if (btn) btn.style.display = 'none';
       }
     })
     .catch(e => {
-      st.style.color = '#dc2626';
-      st.textContent = 'Greška u vezi: ' + e;
+      if (!silent && st) {
+        st.style.color = '#dc2626';
+        st.textContent = 'Greška u vezi: ' + e;
+      }
     });
 }
 function runPanelUpdate() {
@@ -788,7 +803,14 @@ function runPanelUpdate() {
       setTimeout(() => location.reload(), 4500);
     });
 }
+document.addEventListener('DOMContentLoaded', function() {
+  checkPanelUpdate(true);
+  setInterval(function() { checkPanelUpdate(true); }, 15 * 60 * 1000);
+});
 </script>
+</div>
+<div id="tab-settings" class="tab-content card">
+
 
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG &amp; TMDB)</h2>
   <form method="post" action="/admin/epg" style="margin-bottom:14px;display:flex;flex-direction:column;gap:8px;max-width:780px;">
