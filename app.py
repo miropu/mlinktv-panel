@@ -498,7 +498,7 @@ TEMPLATE = """
       <td><b>{{ u.username }}</b></td><td>{{ u.password }}</td><td><code>{{ u.mac or "-" }}</code></td><td>{{ u.expires }}</td>
       <td>{% if u.active %}<span style="color:#4ade80;">● AKTIVAN</span>{% else %}<span style="color:#f87171;">● BLOKIRAN</span>{% endif %}</td>
       <td>{{ u.last_ip or '-' }} <small>{{ u.last_seen or '' }}</small></td>
-      <td><code>{{ base }}/playlist.m3u?user={{ u.username }}&pass={{ u.password }}</code><br><small style="color:#9ca3af;">Portal: <code>{{ base }}/stalker_portal/c/</code></small></td>
+      <td><code>{{ base }}/playlist.m3u?user={{ u.username }}&pass={{ u.password }}</code><br><small style="color:#334155;font-weight:600;">Portal: <code>{{ base }}/stalker_portal/c/</code></small></td>
       <td>
         <a class="m-toggle {% if u.active %}on{% endif %}" href="/admin/user/toggle/{{ u.id }}" title="{% if u.active %}Aktivan (klikni za blokadu){% else %}Blokiran (klikni za aktivaciju){% endif %}"></a>
         <a class="btn btn-blue" href="/admin/user/edit/{{ u.id }}">Uredi</a>
@@ -740,15 +740,15 @@ EDIT_CHANNEL_TEMPLATE = """
 <style>
   body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
   h1 { color:#f97316; }
-  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:600px; }
-  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
-  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:600px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
-  .btn-gray { background:#4b5563; margin-left:8px; }
+  .btn-gray { background:#64748b; margin-left:8px; }
 </style>
 </head>
 <body>
-<h1>✏️ Uredi kanal: {{ ch.name }}</h1>
+<h1 style="color:#0f172a;">✏️ Uredi kanal: {{ ch.name }}</h1>
 <div class="card">
   <form method="post" action="/admin/channel/edit/{{ ch.id }}">
     <label>Broj kanala</label>
@@ -773,7 +773,8 @@ EDIT_CHANNEL_TEMPLATE = """
     <input type="text" name="logo" value="{{ ch.logo or '' }}">
 
     <label>EPG tvg-id</label>
-    <input type="text" name="tvg_id" value="{{ ch.tvg_id or '' }}">
+    <input type="text" name="tvg_id" list="epg_channels_list" value="{{ ch.tvg_id or '' }}" placeholder="Odaberi ili upiši EPG kanal...">
+    <datalist id="epg_channels_list">{% for ep in epg_channels %}<option value="{{ ep.id }}">{{ ep.name }}</option>{% endfor %}</datalist>
 
     <label style="margin-top:14px; color:#e5e7eb;">
       <input type="checkbox" name="use_backup" value="1" {% if ch.use_backup %}checked{% endif %}>
@@ -797,11 +798,11 @@ EDIT_USER_TEMPLATE = """
 <style>
   body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
   h1 { color:#f97316; }
-  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:500px; }
-  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
-  input[type="text"], input[type="date"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:500px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
+  input[type="text"], input[type="date"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
-  .btn-gray { background:#4b5563; margin-left:8px; }
+  .btn-gray { background:#64748b; margin-left:8px; }
 </style>
 </head>
 <body>
@@ -868,11 +869,11 @@ EDIT_VOD_TEMPLATE = """
 <style>
   body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
   h1 { color:#f97316; }
-  .card { background:#1f2937; padding:20px; border-radius:8px; max-width:600px; }
-  label { display:block; margin-top:12px; font-size:13px; color:#9ca3af; }
-  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; }
+  .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:600px; }
+  label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
-  .btn-gray { background:#4b5563; margin-left:8px; }
+  .btn-gray { background:#64748b; margin-left:8px; }
 </style>
 </head>
 <body>
@@ -895,7 +896,7 @@ EDIT_VOD_TEMPLATE = """
     <input id="edit_poster" type="text" name="poster" value="{{ v.poster or '' }}">
 
     <label>Kratki opis filma (TMDB)</label>
-    <textarea id="edit_overview" name="overview" rows="4" style="width:100%; padding:8px; margin:3px 0 12px 0; border-radius:4px; border:1px solid #374151; background:#111827; color:#fff; box-sizing:border-box;">{{ v.overview or '' }}</textarea>
+    <textarea id="edit_overview" name="overview" rows="4" style="width:100%; padding:8px; margin:3px 0 12px 0; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; box-sizing:border-box;">{{ v.overview or '' }}</textarea>
 
     <label>Redatelj</label>
 <input type="text" name="director" value="{{ v.director or '' }}">
@@ -1112,7 +1113,7 @@ def edit_channel(cid):
     conn.close()
     if not ch:
         abort(404, "Kanal nije pronađen.")
-    return render_template_string(EDIT_CHANNEL_TEMPLATE, ch=ch, categories=categories)
+    return render_template_string(EDIT_CHANNEL_TEMPLATE, ch=ch, epg_channels=get_epg_channel_ids(), categories=categories)
 
 @app.route("/admin/channel/backup/<int:cid>")
 def toggle_backup(cid):
@@ -1392,6 +1393,35 @@ app.register_blueprint(plex_bp)
 
 from mag_portal import mag_bp
 app.register_blueprint(mag_bp)
+
+
+def get_epg_channel_ids():
+    import json, os, time, urllib.request, xml.etree.ElementTree as ET
+    cf = "/tmp/epg_channels_cache.json"
+    if os.path.exists(cf) and time.time() - os.path.getmtime(cf) < 1800:
+        try:
+            d = json.load(open(cf, encoding="utf-8"))
+            if d: return d
+        except Exception: pass
+    seen, res = set(), []
+    for k in ("epg_url", "epg_url_2", "epg_url_3"):
+        try: u = (get_setting(k, "") or "").strip()
+        except Exception: u = ""
+        if not u: continue
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read()
+            for ch in ET.fromstring(raw).findall("channel"):
+                cid = (ch.get("id") or "").strip()
+                if cid and cid not in seen:
+                    seen.add(cid)
+                    dn = ch.find("display-name")
+                    res.append({"id": cid, "name": dn.text.strip() if dn is not None and dn.text else cid})
+        except Exception: pass
+    res.sort(key=lambda x: x["name"].lower())
+    if res:
+        try: json.dump(res, open(cf, "w", encoding="utf-8"), ensure_ascii=False)
+        except Exception: pass
+    return res
 
 if __name__ == "__main__":
     init_db()
