@@ -577,7 +577,7 @@ TEMPLATE = """
 </head>
 <body>
 <div style="display:flex; justify-content:space-between; align-items:center; margin:0 0 18px 0;">
-  <h1 style="display:flex; align-items:center; margin:0;"><img src="/static/logo.svg" alt="mLinkTV" style="height:56px; width:auto;"></h1>
+  <h1 style="display:flex; align-items:center; gap:10px; margin:0; font-size:22px; font-weight:700; color:#ffffff; letter-spacing:0.3px;"><span style="display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; background:#facc15; color:#0f172a; border-radius:7px; font-weight:800; font-size:19px;">M</span><span>mLinkTV</span></h1>
   <div style="display:flex; align-items:center; gap:8px;">
     <span style="color:#94a3b8; font-size:13px;">👤 {{ session.get('admin_user', '') }}</span>
     <a href="/admin/account" style="padding:7px 12px; background:#334155; color:#f8fafc; border-radius:6px; text-decoration:none; font-size:13px; font-weight:600;">🔐 Račun / Licenca</a>
@@ -852,7 +852,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <button type="submit" style="background:#0ea5e9;">Spremi TMDB ključ</button>
   </form>
 </div>
-<div class="footer">mLinkTV &bull; Kreirao Miro</div>
+<div class="footer">&copy; 2026 mLinkTV &bull; Sva prava pridržana &bull; Miro</div>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
   document.querySelectorAll(".tab-content table").forEach(function(tbl) {
@@ -952,7 +952,7 @@ EDIT_CHANNEL_TEMPLATE = """
     <a class="btn btn-gray" href="/admin">Odustani</a>
   </form>
 </div>
-<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">mLinkTV &bull; Kreirao Miro</div>
+<div style="text-align:center; color:#6b7280; font-size:12px; margin-top:25px;">&copy; 2026 mLinkTV &bull; Sva prava pridržana &bull; Miro</div>
 <div id="logo-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;align-items:center;justify-content:center;padding:20px;">
   <div style="background:#fff;width:100%;max-width:780px;max-height:85vh;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;">
     <div style="background:#252c61;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
