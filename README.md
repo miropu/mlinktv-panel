@@ -30,7 +30,7 @@
 ## Preduvjeti
 - Ubuntu server / računalo (preporučeno Ubuntu 22.04 ili 24.04)
 - Pristup repozitoriju `miropu/mlinktv-panel` (SSH ključ ili token ako je repozitorij privatan)
-- Login I password za panel admin/admin
+- Login I password za panel http://IP-ADRESA-PANELA:8000/login admin/admin
 
 ## Instalacija (kao root)
 
