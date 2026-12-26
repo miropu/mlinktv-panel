@@ -1,3 +1,30 @@
+# -*- coding: utf-8 -*-
+# ---------------------------------------------------------------------------
+# Autorska prava i uvjeti korištenja — mLinkTV
+#
+# © 2026 Miroslav Milaković. Sva prava pridržana.
+#
+# Ovaj softver (mLinkTV IPTV Panel) i prateća dokumentacija zaštićeni su
+# autorskim pravima. Njegovo korištenje podliježe sljedećim uvjetima:
+#
+# - Isključivo nekomercijalna upotreba: Projekt je namijenjen isključivo za
+#   osobnu, edukativnu i nekomercijalnu upotrebu. Komercijalno korištenje,
+#   prodaja, iznajmljivanje ili ugrađivanje u plaćene usluge bez izričitog
+#   pisanog odobrenja autora je zabranjeno.
+# - Zabrana neovlaštene distribucije streamova: Ovaj alat je isključivo
+#   softversko sučelje za upravljanje i ne sadrži niti isporučuje bilo kakav
+#   medijski sadržaj, IPTV liste ili streamove. Strogo je zabranjeno
+#   korištenje ovog softvera za neovlašteno distribuiranje, reemitiranje,
+#   dijeljenje ili javno prikazivanje zaštićenih online streamova i sadržaja
+#   trećih strana.
+# - Odgovornost korisnika: Korisnik je isključivo odgovoran za zakonitost
+#   izvora koje povezuje sa sustavom te za poštivanje autorskih prava i
+#   važećih propisa u svojoj nadležnosti. Autor ne snosi odgovornost za
+#   eventualnu zloupotrebu softvera.
+# - Bez jamstva: Softver se ustupa u stanju „kakav jest” (as is), bez ikakvih
+#   izričitih ili prešutnih jamstava.
+# ---------------------------------------------------------------------------
+
 import subprocess
 import sqlite3
 from datetime import datetime
