@@ -1436,13 +1436,78 @@ def admin_online_page():
 <meta charset="utf-8">
 <title>Online korisnici • mLinkTV</title>
 <style>
-  body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; }
-  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-  .badge { background: #16a34a; color: #fff; padding: 6px 14px; border-radius: 20px; font-weight: bold; }
-  a.back { color: #f97316; text-decoration: none; font-weight: bold; }
-  table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; }
-  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; }
-  th { background: #111827; color: #94a3b8; font-size: 13px; text-transform: uppercase; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f4f5f7;
+    color: #2b2f38;
+    margin: 0;
+    padding: 0 24px 32px;
+    font-size: 14px;
+  }
+  .top {
+    background: #252c61;
+    color: #ffffff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0 -24px 22px;
+    padding: 14px 24px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
+  .top h2 {
+    margin: 0 0 6px 0;
+    font-size: 19px;
+    font-weight: 600;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .top h2 svg { color: #ffd22b; }
+  .badge {
+    background: #4a4e91;
+    color: #ffffff;
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+  a.back {
+    display: inline-block;
+    color: rgba(255, 255, 255, 0.88);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 4px 10px;
+    border-radius: 4px;
+  }
+  a.back:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #ffffff;
+    border: 1px solid #e2e6ed;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  th, td {
+    padding: 11px 14px;
+    text-align: left;
+    border-bottom: 1px solid #eef0f3;
+  }
+  th {
+    background: #f8f9fb;
+    color: #4b5563;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    border-bottom: 1px solid #dcdfe6;
+  }
+  tr:hover td { background: #fafbfc; }
 </style>
 </head>
 <body>
