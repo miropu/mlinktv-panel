@@ -1,9 +1,7 @@
+<img width="1439" height="654" alt="Slika zaslona 2026-12-26 u 20 20 47" src="https://github.com/user-attachments/assets/813c9e5e-a60e-4133-a7ec-de38e9683843" />
 # mLinkTV IPTV Panel
 
-Moderni IPTV panel s ugrađenim sustavom za **one-click nadogradnju putem GitHuba**.
 
-
-<img width="1439" height="654" alt="promo" src="https://github.com/user-attachments/assets/1ff7be37-2e8b-4cad-b581-5344a1deab2a" />
 
 ## Značajke
 - Upravljanje TV kanalima, VOD videotekom, radiom i korisnicima
