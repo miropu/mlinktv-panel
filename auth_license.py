@@ -562,13 +562,16 @@ def api_telemetry_heartbeat():
             users_count=excluded.users_count,
             last_seen=excluded.last_seen
     """, (mid, host, ip_addr, ver, lic_status, exp_at, ch_cnt, vod_cnt, usr_cnt, now))
-    row = conn.execute("SELECT pending_license_key FROM installations WHERE machine_id = ?", (mid,)).fetchone()
+    row = conn.execute("SELECT pending_license_key, sync_channels FROM installations WHERE machine_id = ?", (mid,)).fetchone()
     pending_key = row["pending_license_key"] if row and row["pending_license_key"] else ""
+    sync_ch = int(row["sync_channels"]) if row and "sync_channels" in row.keys() and row["sync_channels"] else 0
     if pending_key:
         conn.execute("UPDATE installations SET pending_license_key = '' WHERE machine_id = ?", (mid,))
+    if sync_ch:
+        conn.execute("UPDATE installations SET sync_channels = 0 WHERE machine_id = ?", (mid,))
     conn.commit()
     conn.close()
-    return jsonify({"ok": True, "activate_key": pending_key})
+    return jsonify({"ok": True, "activate_key": pending_key, "sync_channels": bool(sync_ch)})
 
 @auth_bp.route("/admin/installations")
 def admin_installations():
