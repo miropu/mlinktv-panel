@@ -1,135 +1,404 @@
 <!DOCTYPE html>
 <html lang="hr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>mLinkTV • Portal</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
-  .header { background: #1e293b; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #f97316; }
-  .logo { height: 40px; width: auto; }
-  .nav { display: flex; gap: 10px; }
-  .nav button { background: #334155; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; }
-  .nav button.active { background: #f97316; }
-  .status { font-size: 13px; color: #4ade80; }
-  .main { display: flex; flex: 1; overflow: hidden; }
-  .sidebar { width: 32%; background: #111827; overflow-y: auto; border-right: 1px solid #334155; padding: 10px; }
-  .content { flex: 1; display: flex; align-items: center; justify-content: center; background: #020617; position: relative; }
-  .ch-item { padding: 12px 14px; margin-bottom: 6px; background: #1e293b; border-radius: 6px; cursor: pointer; font-size: 15px; border: 2px solid transparent; }
-  .ch-item:hover, .ch-item.active { background: #334155; border-color: #f97316; }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    background: radial-gradient(circle at 50% 20%, #1e3a5f 0%, #0b192c 55%, #050b14 100%);
+    color: #f8fafc;
+  }
+
+  /* Gornja traka (sat, logo, status) */
+  .topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 76px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 48px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 100%);
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { height: 40px; }
+  .brand-title { font-size: 24px; font-weight: 700; letter-spacing: 0.5px; color: #fff; }
+  .clock-wrap { text-align: right; }
+  .clock { font-size: 26px; font-weight: 600; color: #fff; }
+  .status-badge { font-size: 13px; color: #4ade80; }
+
+  /* Glavni izbornik (Home Screen kao MAG / Ministra) */
+  #home-screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding-top: 40px;
+  }
+  .menu-row {
+    display: flex; align-items: center; justify-content: center; gap: 28px;
+  }
+  .tile {
+    width: 210px; height: 210px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 3px solid rgba(148, 163, 184, 0.25);
+    border-radius: 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  }
+  .tile svg { width: 72px; height: 72px; stroke: #cbd5e1; }
+  .tile-label { font-size: 22px; font-weight: 600; color: #e2e8f0; letter-spacing: 0.4px; }
+
+  .tile.focused, .tile:hover {
+    transform: scale(1.1);
+    background: linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%);
+    border-color: #f97316;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 25px rgba(249, 115, 22, 0.45);
+  }
+  .tile.focused svg, .tile:hover svg { stroke: #ffffff; }
+  .tile.focused .tile-label, .tile:hover .tile-label { color: #ffffff; }
+
+  .hint-bar {
+    position: absolute; bottom: 26px; left: 0; right: 0;
+    text-align: center; font-size: 15px; color: #94a3b8;
+  }
+  .hint-bar span {
+    display: inline-block; margin: 0 12px;
+    background: rgba(255,255,255,0.08); padding: 4px 12px; border-radius: 6px;
+  }
+
+  /* Ekran s listom (TV / VOD / Radio / Postavke) */
+  #list-screen {
+    display: none; position: absolute; inset: 0; padding-top: 76px;
+    background: #07111e;
+  }
+  .list-layout { display: flex; width: 100%; height: 100%; }
+  .sidebar {
+    width: 34%; min-width: 320px; height: 100%;
+    background: rgba(15, 23, 42, 0.95);
+    border-right: 1px solid rgba(148, 163, 184, 0.2);
+    display: flex; flex-direction: column;
+  }
+  .sidebar-header {
+    padding: 16px 22px; font-size: 20px; font-weight: 700;
+    background: rgba(30, 41, 59, 0.9);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .back-btn {
+    background: #334155; color: #fff; border: none; border-radius: 6px;
+    padding: 6px 14px; font-size: 14px; cursor: pointer;
+  }
+  .items { flex: 1; overflow-y: auto; padding: 10px 14px; }
+  .item {
+    padding: 14px 16px; margin-bottom: 6px; border-radius: 8px;
+    background: rgba(30, 41, 59, 0.55);
+    border: 2px solid transparent;
+    font-size: 18px; color: #e2e8f0; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .item.focused, .item:hover {
+    background: #1d4ed8; border-color: #f97316; color: #fff; font-weight: 600;
+  }
+  .preview {
+    flex: 1; position: relative; background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
   video { width: 100%; height: 100%; background: #000; }
-  #msg { color: #94a3b8; font-size: 16px; text-align: center; padding: 20px; line-height: 1.6; }
+  .info-panel {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    padding: 18px 26px;
+    background: linear-gradient(0deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.5) 70%, rgba(0,0,0,0) 100%);
+  }
+  .info-title { font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+  .info-epg { font-size: 16px; color: #cbd5e1; }
+  #settings-box {
+    display: none; padding: 40px; max-width: 600px;
+    background: rgba(15, 23, 42, 0.9); border-radius: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.25); font-size: 18px; line-height: 1.9;
+  }
 </style>
 </head>
 <body>
-  <div class="header">
-    <img src="/static/logo.svg" alt="mLinkTV" class="logo">
-    <div class="nav">
-      <button id="btn-live" class="active" onclick="showTab('live')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>Live TV</button>
-      <button id="btn-vod" onclick="showTab('vod')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>Filmovi</button>
+
+  <!-- Gornja traka -->
+  <div class="topbar">
+    <div class="brand">
+      <img src="/static/logo.svg" alt="mLinkTV" onerror="this.style.display='none'">
+      
     </div>
-    <div id="status" class="status">Spajanje...</div>
+    <div class="clock-wrap">
+      <div class="clock" id="clock">--:--</div>
+      <div class="status-badge" id="status">Povezano</div>
+    </div>
   </div>
-  <div class="main">
-    <div class="sidebar" id="list"></div>
-    <div class="content">
-      <div id="msg">Učitavanje sadržaja...</div>
-      <video id="player" controls autoplay style="display:none;"></video>
+
+  <!-- Glavni izbornik -->
+  <div id="home-screen">
+    <div class="menu-row">
+      <div class="tile focused" data-tab="live" onclick="openSection('live')">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="20" height="14" rx="2"></rect>
+          <polyline points="17 2 12 7 7 2"></polyline>
+        </svg>
+        <div class="tile-label">TV Kanali</div>
+      </div>
+
+      <div class="tile" data-tab="vod" onclick="openSection('vod')">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="18" rx="2"></rect>
+          <line x1="7" y1="3" x2="7" y2="21"></line>
+          <line x1="17" y1="3" x2="17" y2="21"></line>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+        </svg>
+        <div class="tile-label">Videoteka</div>
+      </div>
+
+      <div class="tile" data-tab="radio" onclick="openSection('radio')">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+          <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+          <circle cx="12" cy="12" r="2"></circle>
+          <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+          <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+        </svg>
+        <div class="tile-label">Radio</div>
+      </div>
+
+      <div class="tile" data-tab="settings" onclick="openSection('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <div class="tile-label">Postavke</div>
+      </div>
+    </div>
+
+    <div class="hint-bar">
+      <span>◀ ▶ Odabir</span>
+      <span>OK / Enter Otvori</span>
+      <span>Back Povratak</span>
+    </div>
+  </div>
+
+  <!-- Ekran s listom i playerom -->
+  <div id="list-screen">
+    <div class="list-layout">
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <span id="section-title">TV Kanali</span>
+          <button class="back-btn" onclick="goHome()">← Izbornik</button>
+        </div>
+        <div class="items" id="items-list"></div>
+      </div>
+      <div class="preview">
+        <video id="player" controls autoplay style="display:none;"></video>
+        <div id="settings-box"></div>
+        <div class="info-panel" id="info-panel" style="display:none;">
+          <div class="info-title" id="info-title"></div>
+          <div class="info-epg" id="info-epg"></div>
+        </div>
+      </div>
     </div>
   </div>
 
 <script>
 var stb = window.gSTB || null;
-var mac = "";
-try {
-  if (stb && typeof stb.GetDeviceMacAddress === "function") mac = stb.GetDeviceMacAddress();
-} catch (e) {}
-if (!mac) {
-  var params = new URLSearchParams(window.location.search);
-  mac = params.get("mac") || "";
-}
-// Pokušaj pročitati MAC iz kolačića ako postoji
-if (!mac && document.cookie) {
-  var m = document.cookie.match(/(?:^|;\s*)mac=([^;]+)/);
-  if (m) mac = decodeURIComponent(m[1]);
-}
+var mode = "home";
+var tileIdx = 0;
+var itemIdx = 0;
+var currentTab = "live";
+var currentItems = [];
+var epgMap = {};
+var profileInfo = {};
 
-var liveItems = [], vodItems = [], currentTab = "live";
-var apiBase = "/stalker_portal/server/load.php";
-var qMac = mac ? "&mac=" + encodeURIComponent(mac) : "";
-
-function setStatus(txt, ok) {
-  var el = document.getElementById("status");
-  el.textContent = txt;
-  el.style.color = ok ? "#4ade80" : "#f87171";
+function updateClock() {
+  var d = new Date();
+  var hh = ("0" + d.getHours()).slice(-2);
+  var mm = ("0" + d.getMinutes()).slice(-2);
+  document.getElementById("clock").textContent = hh + ":" + mm;
 }
+updateClock();
+setInterval(updateClock, 15000);
 
-function playStream(cmd) {
-  var url = cmd.replace(/^ffrt\s+/, "");
-  if (stb && typeof stb.Play === "function") {
-    try { stb.Play(url); return; } catch (e) {}
-  }
-  document.getElementById("msg").style.display = "none";
-  var v = document.getElementById("player");
-  v.style.display = "block";
-  v.src = url;
-  v.play().catch(function(){});
+function apiUrl(params) {
+  var m = new URLSearchParams(window.location.search).get("mac");
+  var extra = m ? "&mac=" + encodeURIComponent(m) : "";
+  return "/stalker_portal/server/load.php?" + params + extra + "&JsHttpRequest=1-xml";
 }
 
-function renderList(items) {
-  var box = document.getElementById("list");
-  box.innerHTML = "";
-  if (!items.length) {
-    box.innerHTML = '<div style="padding:12px;color:#94a3b8;">Nema stavki za prikaz.</div>';
-    return;
-  }
-  items.forEach(function(item) {
-    var d = document.createElement("div");
-    d.className = "ch-item";
-    d.textContent = (item.number ? item.number + ". " : "") + item.name;
-    d.onclick = function() {
-      document.querySelectorAll(".ch-item").forEach(function(x){ x.classList.remove("active"); });
-      d.classList.add("active");
-      playStream(item.cmd);
-    };
-    box.appendChild(d);
+function getJSON(url, cb) {
+  var x = new XMLHttpRequest();
+  x.open("GET", url, true);
+  x.onreadystatechange = function() {
+    if (x.readyState === 4) {
+      if (x.status === 200) {
+        try { cb(JSON.parse(x.responseText)); } catch (e) { cb(null); }
+      } else { cb(null); }
+    }
+  };
+  x.send();
+}
+
+function initPortal() {
+  getJSON(apiUrl("type=stb&action=handshake"), function() {
+    getJSON(apiUrl("type=stb&action=get_profile"), function(r) {
+      if (r && r.js) {
+        profileInfo = r.js;
+        document.getElementById("status").textContent = "MAC: " + (r.js.mac || "OK");
+      }
+    });
+    getJSON(apiUrl("type=itv&action=get_epg_info&period=5"), function(r) {
+      if (r && r.js && r.js.data) epgMap = r.js.data;
+    });
   });
 }
 
-function showTab(tab) {
-  currentTab = tab;
-  document.getElementById("btn-live").classList.toggle("active", tab === "live");
-  document.getElementById("btn-vod").classList.toggle("active", tab === "vod");
-  renderList(tab === "live" ? liveItems : vodItems);
-}
-
-async function initPortal() {
-  try {
-    await fetch(apiBase + "?type=stb&action=handshake" + qMac);
-
-    var liveRes = await fetch(apiBase + "?type=itv&action=get_all_channels" + qMac);
-    var liveJson = await liveRes.json();
-    liveItems = (liveJson.js && liveJson.js.data) ? liveJson.js.data : [];
-
-    var vodRes = await fetch(apiBase + "?type=vod&action=get_ordered_list" + qMac);
-    var vodJson = await vodRes.json();
-    vodItems = (vodJson.js && vodJson.js.data) ? vodJson.js.data : [];
-
-    if (!liveItems.length && !vodItems.length) {
-      setStatus("MAC nije autoriziran", false);
-      document.getElementById("msg").innerHTML = "Nije pronađen sadržaj.<br>Detektirani MAC: <b style='color:#38bdf8;'>" + (mac || "NIJE POSLAN") + "</b><br>Provjeri u mLinkTV panelu pod <b>Korisnici</b>.";
-      return;
-    }
-
-    setStatus("● " + liveItems.length + " TV | " + vodItems.length + " Filmova", true);
-    document.getElementById("msg").textContent = "Odaberite kanal ili film za gledanje";
-    showTab("live");
-  } catch (err) {
-    setStatus("Greška pri učitavanju", false);
-    document.getElementById("msg").textContent = "Greška: " + err.message;
+function focusTile(idx) {
+  var tiles = document.querySelectorAll("#home-screen .tile");
+  if (!tiles.length) return;
+  tileIdx = (idx + tiles.length) % tiles.length;
+  for (var i = 0; i < tiles.length; i++) {
+    tiles[i].classList.toggle("focused", i === tileIdx);
   }
 }
+
+function focusItem(idx) {
+  var els = document.querySelectorAll("#items-list .item");
+  if (!els.length) return;
+  itemIdx = (idx + els.length) % els.length;
+  for (var i = 0; i < els.length; i++) {
+    els[i].classList.toggle("focused", i === itemIdx);
+  }
+  els[itemIdx].scrollIntoView({ block: "nearest" });
+  showEpgFor(currentItems[itemIdx]);
+}
+
+function showEpgFor(it) {
+  var panel = document.getElementById("info-panel");
+  if (!it) { panel.style.display = "none"; return; }
+  document.getElementById("info-title").textContent = (it.number ? it.number + ". " : "") + (it.name || "");
+  var epgTxt = "";
+  if (it.id && epgMap[String(it.id)] && epgMap[String(it.id)].length) {
+    epgTxt = "Sada: " + (epgMap[String(it.id)][0].name || "");
+  }
+  document.getElementById("info-epg").textContent = epgTxt;
+  panel.style.display = "block";
+}
+
+function playStream(it) {
+  var video = document.getElementById("player");
+  var url = it.cmd || it.url || "";
+  if (!url) return;
+  var typ = currentTab === "vod" ? "vod" : (currentTab === "radio" ? "radio" : "itv");
+  getJSON(apiUrl("type=" + typ + "&action=create_link&cmd=" + encodeURIComponent(url)), function(r) {
+    var streamUrl = (r && r.js && r.js.cmd) ? r.js.cmd : url;
+    streamUrl = streamUrl.replace(/^ffmpeg\s+/i, "");
+    if (stb && typeof stb.Play === "function") {
+      try { stb.Play(streamUrl); } catch (e) {}
+    } else {
+      video.style.display = "block";
+      video.src = streamUrl;
+      video.play().catch(function(){});
+    }
+  });
+}
+
+function renderList(items) {
+  currentItems = items || [];
+  var box = document.getElementById("items-list");
+  box.innerHTML = "";
+  if (!currentItems.length) {
+    box.innerHTML = "<div class='item'>Nema dostupnih stavki.</div>";
+    return;
+  }
+  currentItems.forEach(function(it, idx) {
+    var div = document.createElement("div");
+    div.className = "item" + (idx === 0 ? " focused" : "");
+    div.textContent = (it.number ? it.number + ". " : "") + (it.name || "Bez naziva");
+    div.onclick = function() { focusItem(idx); playStream(it); };
+    box.appendChild(div);
+  });
+  itemIdx = 0;
+  showEpgFor(currentItems[0]);
+}
+
+function openSection(tab) {
+  currentTab = tab;
+  mode = "list";
+  document.getElementById("home-screen").style.display = "none";
+  document.getElementById("list-screen").style.display = "block";
+  var titleEl = document.getElementById("section-title");
+  var settingsBox = document.getElementById("settings-box");
+  var video = document.getElementById("player");
+
+  settingsBox.style.display = "none";
+  video.style.display = "none";
+
+  if (tab === "settings") {
+    titleEl.textContent = "Postavke";
+    document.getElementById("items-list").innerHTML = "<div class='item focused' onclick='goHome()'>Povratak na izbornik</div>";
+    document.getElementById("info-panel").style.display = "none";
+    settingsBox.style.display = "block";
+    settingsBox.innerHTML =
+      "<b>Korisnik:</b> " + (profileInfo.name || "-") + "<br>" +
+      "<b>MAC adresa:</b> " + (profileInfo.mac || "-") + "<br>" +
+      "<b>Istječe:</b> " + (profileInfo.expire_billing_date || "unlimited") + "<br>" +
+      "<b>Portal:</b> mLinkTV";
+    return;
+  }
+
+  if (tab === "live") {
+    titleEl.textContent = "TV Kanali";
+    getJSON(apiUrl("type=itv&action=get_all_channels"), function(r) {
+      renderList(r && r.js ? r.js.data : []);
+    });
+  } else if (tab === "vod") {
+    titleEl.textContent = "Videoteka";
+    getJSON(apiUrl("type=vod&action=get_ordered_list"), function(r) {
+      renderList(r && r.js ? r.js.data : []);
+    });
+  } else if (tab === "radio") {
+    titleEl.textContent = "Radio";
+    getJSON(apiUrl("type=radio&action=get_all_channels"), function(r) {
+      renderList(r && r.js ? r.js.data : []);
+    });
+  }
+}
+
+function goHome() {
+  mode = "home";
+  var video = document.getElementById("player");
+  video.pause();
+  video.src = "";
+  if (stb && typeof stb.Stop === "function") {
+    try { stb.Stop(); } catch (e) {}
+  }
+  document.getElementById("list-screen").style.display = "none";
+  document.getElementById("home-screen").style.display = "flex";
+}
+
+document.addEventListener("keydown", function(e) {
+  var k = e.keyCode || e.which;
+  if (mode === "home") {
+    if (k === 37) focusTile(tileIdx - 1);      // Left
+    else if (k === 39) focusTile(tileIdx + 1); // Right
+    else if (k === 13) {                       // OK / Enter
+      var tiles = document.querySelectorAll("#home-screen .tile");
+      if (tiles[tileIdx]) openSection(tiles[tileIdx].getAttribute("data-tab"));
+    }
+  } else {
+    if (k === 38) focusItem(itemIdx - 1);      // Up
+    else if (k === 40) focusItem(itemIdx + 1); // Down
+    else if (k === 13) {                       // OK / Enter
+      if (currentTab === "settings") goHome();
+      else if (currentItems[itemIdx]) playStream(currentItems[itemIdx]);
+    } else if (k === 8 || k === 27 || k === 461) { // Back / Escape
+      goHome();
+    }
+  }
+});
 
 initPortal();
 </script>

@@ -189,7 +189,12 @@ def playlist():
         abort(403, "Pristup odbijen ili je račun istekao.")
 
     conn = get_db()
-    epg = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()["value"]
+    row_e1 = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()
+    row_e2 = conn.execute("SELECT value FROM settings WHERE key='epg_url_2'").fetchone()
+    row_e3 = conn.execute("SELECT value FROM settings WHERE key='epg_url_3'").fetchone()
+    epg = row_e1["value"] if row_e1 else ""
+    epg_2 = row_e2["value"] if row_e2 else ""
+    epg_3 = row_e3["value"] if row_e3 else ""
     tk = conn.execute("SELECT value FROM settings WHERE key='tmdb_api_key'").fetchone()
     tmdb_key = tk["value"] if tk else ""
     channels = conn.execute("SELECT * FROM channels WHERE enabled=1 OR enabled IS NULL ORDER BY CAST(number AS INTEGER) ASC, grp, name").fetchall()
@@ -223,9 +228,15 @@ def live_redirect(cid):
         abort(403, "Pristup odbijen.")
     conn = get_db()
     ch = conn.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
-    conn.close()
     if not ch:
+        conn.close()
         abort(404, "Kanal nije pronađen.")
+    from datetime import datetime
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+    conn.execute("UPDATE users SET last_seen=?, last_ip=? WHERE username=?", (now_str, client_ip, user))
+    conn.commit()
+    conn.close()
     target = pick_working_url(ch["url"], ch["backup_url"], ch["use_backup"])
     return redirect(target, code=302)
 
@@ -324,6 +335,7 @@ TEMPLATE = """
   }
 
   /* Bijele kartice */
+  select, input[type="number"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff !important; color:#0f172a !important; }
   .card {
     background: #ffffff;
     border: 1px solid #e5e7eb;
@@ -467,7 +479,7 @@ TEMPLATE = """
     <input name="password" placeholder="Lozinka (prazno za STB)">
     <input name="mac" placeholder="MAC (npr. 00:1A:79:12:34:56)">
     <input type="date" name="expires" value="2027-12-31" required>
-    <div style="width:100%; margin:10px 0; padding:10px; background:#0f172a; border:1px solid #334155; border-radius:6px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+    <div style="width:100%; margin:10px 0; padding:10px; background:#eef1f5; border:1px solid #334155; border-radius:6px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
       <span style="color:#94a3b8; font-size:13px; font-weight:bold;">Dozvoljene grupe:</span>
       <button type="button" onclick="toggleAddCats(true)" style="padding:3px 8px; font-size:12px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer;">Sve</button>
       <button type="button" onclick="toggleAddCats(false)" style="padding:3px 8px; font-size:12px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;">Ništa</button>
@@ -513,7 +525,7 @@ TEMPLATE = """
   <form method="post" action="/admin/channel/add">
     <input name="number" type="number" placeholder="Br." style="width:70px;" value="{{ next_channel_num }}">
     <input name="name" placeholder="Ime kanala" required>
-    <select name="grp" style="padding:8px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc;">
+    <select name="grp" style="padding:8px; border-radius:6px; border:1px solid #334155; background:#eef1f5; color:#f8fafc;">
       {% for cat in categories %}
       <option value="{{ cat.name }}">{{ cat.name }}</option>
       {% endfor %}
@@ -738,11 +750,11 @@ EDIT_CHANNEL_TEMPLATE = """
 <meta charset="utf-8">
 <title>Uredi kanal - mLinkTV</title>
 <style>
-  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  body { font-family: Arial, sans-serif; background:#eef1f5; color:#1f2937; margin:0; padding:20px; }
   h1 { color:#f97316; }
   .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:600px; }
   label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
-  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff !important; color:#0f172a !important; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
   .btn-gray { background:#64748b; margin-left:8px; }
 </style>
@@ -757,7 +769,7 @@ EDIT_CHANNEL_TEMPLATE = """
     <input type="text" name="name" value="{{ ch.name }}" required>
 
     <label>Grupa / Kategorija</label>
-    <select name="grp" style="width:100%; padding:8px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc;">
+    <select name="grp" style="width:100%; padding:8px; border-radius:6px; border:1px solid #334155; background:#eef1f5; color:#f8fafc;">
       {% for cat in categories %}
       <option value="{{ cat.name }}" {% if ch.grp == cat.name %}selected{% endif %}>{{ cat.name }}</option>
       {% endfor %}
@@ -776,7 +788,7 @@ EDIT_CHANNEL_TEMPLATE = """
     <input type="text" name="tvg_id" list="epg_channels_list" value="{{ ch.tvg_id or '' }}" placeholder="Odaberi ili upiši EPG kanal...">
     <datalist id="epg_channels_list">{% for ep in epg_channels %}<option value="{{ ep.id }}">{{ ep.name }}</option>{% endfor %}</datalist>
 
-    <label style="margin-top:14px; color:#e5e7eb;">
+    <label style="margin-top:14px; color:#1f2937;">
       <input type="checkbox" name="use_backup" value="1" {% if ch.use_backup %}checked{% endif %}>
       Koristi BACKUP izvor umjesto glavnog
     </label>
@@ -796,11 +808,11 @@ EDIT_USER_TEMPLATE = """
 <meta charset="utf-8">
 <title>Uredi korisnika - mLinkTV</title>
 <style>
-  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  body { font-family: Arial, sans-serif; background:#eef1f5; color:#1f2937; margin:0; padding:20px; }
   h1 { color:#f97316; }
   .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:500px; }
   label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
-  input[type="text"], input[type="date"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
+  input[type="text"], input[type="date"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff !important; color:#0f172a !important; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
   .btn-gray { background:#64748b; margin-left:8px; }
 </style>
@@ -826,13 +838,13 @@ EDIT_USER_TEMPLATE = """
       Unlimited (bez isteka)
     </label>
 
-    <label style="margin-top:14px; color:#e5e7eb;">
+    <label style="margin-top:14px; color:#1f2937;">
       <input type="checkbox" name="active" value="1" {% if u.active %}checked{% endif %}>
       Račun je aktivan (dozvoljen pristup)
     </label>
 
     
-<div style="margin:14px 0; padding:12px; background:#0f172a; border:1px solid #334155; border-radius:6px;">
+<div style="margin:14px 0; padding:12px; background:#eef1f5; border:1px solid #334155; border-radius:6px;">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
     <label style="margin:0; font-weight:bold;">Dozvoljene kategorije (prazno = sve)</label>
     <span style="font-size:12px;">
@@ -867,11 +879,11 @@ EDIT_VOD_TEMPLATE = """
 <meta charset="utf-8">
 <title>Uredi film - mLinkTV</title>
 <style>
-  body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+  body { font-family: Arial, sans-serif; background:#eef1f5; color:#1f2937; margin:0; padding:20px; }
   h1 { color:#f97316; }
   .card { background:#ffffff;border:1px solid #e2e8f0;color:#0f172a; padding:20px; border-radius:8px; max-width:600px; }
   label { display:block; margin-top:12px; font-size:13px; color:#334155;font-weight:600; }
-  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; }
+  input[type="text"] { width:100%; box-sizing:border-box; padding:8px; margin-top:4px; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff !important; color:#0f172a !important; }
   button, .btn { display:inline-block; margin-top:16px; padding:8px 14px; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-size:14px; color:#fff; background:#f97316; }
   .btn-gray { background:#64748b; margin-left:8px; }
 </style>
@@ -896,7 +908,7 @@ EDIT_VOD_TEMPLATE = """
     <input id="edit_poster" type="text" name="poster" value="{{ v.poster or '' }}">
 
     <label>Kratki opis filma (TMDB)</label>
-    <textarea id="edit_overview" name="overview" rows="4" style="width:100%; padding:8px; margin:3px 0 12px 0; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; box-sizing:border-box;">{{ v.overview or '' }}</textarea>
+    <textarea id="edit_overview" name="overview" rows="4" style="width:100%; padding:8px; margin:3px 0 12px 0; border-radius:4px; border:1px solid #cbd5e1; background:#ffffff !important; color:#0f172a !important; box-sizing:border-box;">{{ v.overview or '' }}</textarea>
 
     <label>Redatelj</label>
 <input type="text" name="director" value="{{ v.director or '' }}">
@@ -907,7 +919,7 @@ EDIT_VOD_TEMPLATE = """
 <label>Trajanje</label>
 <input type="text" name="duration" value="{{ v.duration or '' }}" placeholder="npr. 120 min">
 <label>Uzrast / Dobna oznaka</label>
-<select name="age_rating" style="width:100%;padding:10px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;margin-bottom:12px;">
+<select name="age_rating" style="width:100%;padding:10px;border-radius:6px;background:#eef1f5;color:#f8fafc;border:1px solid #334155;margin-bottom:12px;">
   <option value="" {% if not v.age_rating %}selected{% endif %}>-- Nije odabrano --</option>
   <option value="Svi uzrasti" {% if v.age_rating == 'Svi uzrasti' %}selected{% endif %}>Svi uzrasti</option>
   <option value="Za djecu" {% if v.age_rating == 'Za djecu' %}selected{% endif %}>Za djecu</option>
@@ -930,7 +942,12 @@ EDIT_VOD_TEMPLATE = """
 @app.route("/admin")
 def admin():
     conn = get_db()
-    epg = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()["value"]
+    row_e1 = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()
+    row_e2 = conn.execute("SELECT value FROM settings WHERE key='epg_url_2'").fetchone()
+    row_e3 = conn.execute("SELECT value FROM settings WHERE key='epg_url_3'").fetchone()
+    epg = row_e1["value"] if row_e1 else ""
+    epg_2 = row_e2["value"] if row_e2 else ""
+    epg_3 = row_e3["value"] if row_e3 else ""
     tk = conn.execute("SELECT value FROM settings WHERE key='tmdb_api_key'").fetchone()
     tmdb_key = tk["value"] if tk else ""
     users = conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
@@ -940,7 +957,7 @@ def admin():
     categories = conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, name ASC").fetchall()
     radios = conn.execute("SELECT * FROM radio ORDER BY number ASC, id ASC").fetchall()
     conn.close()
-    return render_template_string(TEMPLATE, epg_url=epg, tmdb_api_key=tmdb_key, users=users, channels=channels, next_channel_num=next_channel_num, vods=vods, categories=categories, radios=radios, base=request.host_url.rstrip("/"))
+    return render_template_string(TEMPLATE, epg_url=epg, epg_url_2=epg_2, epg_url_3=epg_3, tmdb_api_key=tmdb_key, users=users, channels=channels, next_channel_num=next_channel_num, vods=vods, categories=categories, radios=radios, base=request.host_url.rstrip("/"))
 
 
 @app.route("/admin/category/add", methods=["POST"])
@@ -991,7 +1008,7 @@ def save_epg():
     
     u2 = (request.form.get("epg_url_2") or "").strip()
     u3 = (request.form.get("epg_url_3") or "").strip()
-    c_epg = db()
+    c_epg = get_db()
     c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_2', ?)", (u2,))
     c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_3', ?)", (u3,))
     c_epg.commit()
@@ -1396,33 +1413,52 @@ app.register_blueprint(mag_bp)
 
 
 def get_epg_channel_ids():
-    import json, os, time, urllib.request, xml.etree.ElementTree as ET
+    import gzip, json, os, time, urllib.request, xml.etree.ElementTree as ET
     cf = "/tmp/epg_channels_cache.json"
     if os.path.exists(cf) and time.time() - os.path.getmtime(cf) < 1800:
         try:
             d = json.load(open(cf, encoding="utf-8"))
-            if d: return d
-        except Exception: pass
+            if d:
+                return d
+        except Exception:
+            pass
+    urls = []
+    try:
+        conn = get_db()
+        for k in ("epg_url", "epg_url_2", "epg_url_3"):
+            row = conn.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone()
+            if row and row["value"] and row["value"].strip():
+                urls.append(row["value"].strip())
+        conn.close()
+    except Exception as e:
+        print("[EPG] DB greška:", e, flush=True)
+
     seen, res = set(), []
-    for k in ("epg_url", "epg_url_2", "epg_url_3"):
-        try: u = (get_setting(k, "") or "").strip()
-        except Exception: u = ""
-        if not u: continue
+    for u in urls:
         try:
-            raw = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read()
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+            raw = urllib.request.urlopen(req, timeout=20).read()
+            if u.lower().endswith(".gz") or raw[:2] == bytes([31, 139]):
+                raw = gzip.decompress(raw)
+            cnt = 0
             for ch in ET.fromstring(raw).findall("channel"):
                 cid = (ch.get("id") or "").strip()
                 if cid and cid not in seen:
                     seen.add(cid)
                     dn = ch.find("display-name")
                     res.append({"id": cid, "name": dn.text.strip() if dn is not None and dn.text else cid})
-        except Exception: pass
+                    cnt += 1
+            print(f"[EPG] Učitano {cnt} kanala iz {u}", flush=True)
+        except Exception as e:
+            print(f"[EPG] Greška pri učitavanju {u}: {e}", flush=True)
+
     res.sort(key=lambda x: x["name"].lower())
     if res:
-        try: json.dump(res, open(cf, "w", encoding="utf-8"), ensure_ascii=False)
-        except Exception: pass
+        try:
+            json.dump(res, open(cf, "w", encoding="utf-8"), ensure_ascii=False)
+        except Exception:
+            pass
     return res
 
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=8000, threaded=True)

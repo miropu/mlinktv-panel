@@ -87,41 +87,66 @@ def plex_device_xml():
     return Response(xml, mimetype="application/xml")
 
 @plex_bp.route("/plex/epg.xml")
-def plex_epg_xml():
-    import urllib.request
-    import xml.etree.ElementTree as ET
+def plex_epg():
+    import gzip, os, sqlite3, time, urllib.request, xml.etree.ElementTree as ET
+    from flask import Response
 
+    db_path = "/opt/iptvpanel/panel.db"
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+
+    # 1. Dohvati samo tvg_id kanala koje korisnik stvarno ima u panelu
+    rows = conn.execute("SELECT tvg_id FROM channels WHERE tvg_id IS NOT NULL AND TRIM(tvg_id) != ''").fetchall()
+    wanted_ids = {r["tvg_id"].strip() for r in rows}
+
+    # 2. Dohvati EPG URL-ove
     urls = []
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        for key in ("epg_url", "epg_url_2", "epg_url_3"):
-            row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
-            if row and row[0] and row[0].strip():
-                urls.append(row[0].strip())
-        conn.close()
-    except Exception:
-        pass
+    for k in ("epg_url", "epg_url_2", "epg_url_3"):
+        r = conn.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone()
+        if r and r["value"] and r["value"].strip():
+            urls.append(r["value"].strip())
+    conn.close()
 
-    if not urls:
-        return "Nema konfiguriranih EPG linkova.", 404
+    # 3. Kratki cache (15 min) na disku da Plex odmah dobije odgovor
+    cache_file = "/tmp/plex_epg_filtered.xml"
+    if os.path.exists(cache_file) and time.time() - os.path.getmtime(cache_file) < 900:
+        return Response(open(cache_file, "rb").read(), mimetype="application/xml")
 
-    merged_tv = ET.Element("tv")
-    seen_channels = set()
+    out_root = ET.Element("tv")
+    seen_ch = set()
 
     for u in urls:
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-            raw = urllib.request.urlopen(req, timeout=30).read()
+            raw = urllib.request.urlopen(req, timeout=25).read()
+            if u.lower().endswith(".gz") or raw[:2] == bytes([31, 139]):
+                raw = gzip.decompress(raw)
             root = ET.fromstring(raw)
-            for ch in root.findall("channel"):
-                cid = ch.get("id")
-                if cid and cid not in seen_channels:
-                    seen_channels.add(cid)
-                    merged_tv.append(ch)
-            for prog in root.findall("programme"):
-                merged_tv.append(prog)
-        except Exception as e:
-            print(f"[EPG] Greška pri preuzimanju {u}: {e}", flush=True)
 
-    xml_bytes = ET.tostring(merged_tv, encoding="utf-8", xml_declaration=True)
+            for ch in root.findall("channel"):
+                cid = (ch.get("id") or "").strip()
+                if (not wanted_ids or cid in wanted_ids) and cid not in seen_ch:
+                    for icon in ch.findall("icon"):
+                        src = icon.get("src") or ""
+                        if "https://www.a1.hr/rasporedhttps://" in src:
+                            icon.set("src", src.replace("https://www.a1.hr/raspored", ""))
+                    out_root.append(ch)
+                    seen_ch.add(cid)
+
+            for prog in root.findall("programme"):
+                cid = (prog.get("channel") or "").strip()
+                if not wanted_ids or cid in wanted_ids:
+                    for icon in prog.findall("icon"):
+                        src = icon.get("src") or ""
+                        if "http://epg.bnet.hr/images/https://" in src:
+                            icon.set("src", src.replace("http://epg.bnet.hr/images/", ""))
+                    out_root.append(prog)
+        except Exception as e:
+            print(f"[PLEX EPG] Greška za {u}: {e}", flush=True)
+
+    xml_bytes = ET.tostring(out_root, encoding="utf-8", xml_declaration=True)
+    try:
+        open(cache_file, "wb").write(xml_bytes)
+    except Exception:
+        pass
     return Response(xml_bytes, mimetype="application/xml")
