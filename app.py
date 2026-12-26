@@ -276,7 +276,7 @@ TEMPLATE = """
     position: fixed;
     top: 0; left: 0; right: 0;
     height: 52px;
-    background: #1b2845;
+    background: linear-gradient(90deg, #1d2b64 0%, #3a2b7a 65%, #5b2373 100%);
     color: #fff;
     padding: 0 20px;
     margin: 0 !important;
@@ -285,7 +285,7 @@ TEMPLATE = """
   }
   body > div:first-of-type h1,
   body > div:first-of-type a { color: #fff; }
-  h1, h2 { color: #1b2845; }
+  h1, h2 { color: #1d2b64; }
   h2 { margin-top: 0; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 16px; }
 
   /* Lijevi bočni izbornik (Ministra sidebar) */
@@ -322,10 +322,10 @@ TEMPLATE = """
   }
   .tab-btn:hover, #online-nav-btn:hover { background: #e5e7eb !important; color: #111827 !important; }
   .tab-btn.active {
-    background: #f5c542 !important;
+    background: #ffd22b !important;
     color: #111827 !important;
     font-weight: 700 !important;
-    border-left: 4px solid #d97706 !important;
+    border-left: 4px solid #e0a800 !important;
   }
   #online-nav-btn {
     margin-top: 8px;
@@ -365,7 +365,7 @@ TEMPLATE = """
     text-decoration: none;
     display: inline-block;
   }
-  button[type="submit"], .btn-orange { background: #1b2845; color: #fff; }
+  button[type="submit"], .btn-orange { background: #1d2b64; color: #fff; }
   button[type="submit"]:hover { background: #2c3e66; }
   .btn-blue { background: #2563eb; color: #fff; }
   .btn-red { background: #dc2626; color: #fff; }
@@ -444,6 +444,135 @@ TEMPLATE = """
 
   .tab-content { display: none; }
   .tab-content.active { display: block; }
+
+  /* Ministra layout & paleta */
+  body { background: #f4f5f7 !important; color: #2b2f38 !important; }
+  body > div:first-of-type {
+    background: #252c61 !important;
+    border-bottom: none !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16) !important;
+  }
+  /* Diskretniji gumbi u gornjoj traci */
+  body > div:first-of-type a,
+  body > div:first-of-type button {
+    background: transparent !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    border-radius: 4px !important;
+    padding: 5px 11px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+  }
+  body > div:first-of-type a:hover,
+  body > div:first-of-type button:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+  }
+  /* Zaobljeni Ministra aktivni tab u sidebaru */
+  .tabs {
+    background: #f1f3f6 !important;
+    border-right: 1px solid #dcdfe6 !important;
+    padding: 12px 0 !important;
+  }
+  .tab-btn, #online-nav-btn {
+    width: calc(100% - 16px) !important;
+    margin: 2px 8px !important;
+    border-radius: 6px !important;
+    border-left: none !important;
+    padding: 11px 14px !important;
+    color: #2b2f38 !important;
+  }
+  .tab-btn:hover, #online-nav-btn:hover {
+    background: #e4e7ec !important;
+  }
+  .tab-btn.active {
+    background: #ffd22b !important;
+    color: #1f2937 !important;
+    font-weight: 600 !important;
+    border-left: none !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+  }
+  /* Urednije forme i input polja */
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  input[type="text"], input[type="number"], input[type="password"], input[type="url"], select {
+    border: 1px solid #d1d5db !important;
+    border-radius: 4px !important;
+    padding: 7px 10px !important;
+    background: #ffffff !important;
+    color: #1f2937 !important;
+    font-size: 13px !important;
+    max-width: 100%;
+  }
+  input:focus, select:focus {
+    outline: none !important;
+    border-color: #4a4e91 !important;
+    box-shadow: 0 0 0 2px rgba(74, 78, 145, 0.14) !important;
+  }
+  /* Mirnija Ministra paleta za gumbe */
+  button[type="submit"], .btn-primary {
+    background: #4a4e91 !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 4px !important;
+    padding: 7px 15px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+  }
+  button[type="submit"]:hover, .btn-primary:hover {
+    background: #3a3e78 !important;
+  }
+  /* Čišća tablica */
+  table {
+    border: 1px solid #e2e6ed !important;
+    border-radius: 4px !important;
+    overflow: hidden;
+  }
+  th {
+    background: #f8f9fb !important;
+    color: #4b5563 !important;
+    font-weight: 600 !important;
+    font-size: 12px !important;
+    border-bottom: 1px solid #dcdfe6 !important;
+  }
+  td {
+    border-bottom: 1px solid #eef0f3 !important;
+  }
+
+  /* Kompaktna Ministra tablica (Akcije u jednom redu) */
+  td:last-child {
+    white-space: nowrap !important;
+    text-align: right !important;
+  }
+  td:last-child form,
+  td:last-child > div {
+    display: inline-flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    vertical-align: middle !important;
+  }
+  td:last-child button,
+  td:last-child a {
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    margin: 0 !important;
+  }
+  /* Ograniči visinu ćelija s dugačkim M3U/Portal linkovima */
+  td a[href*="playlist.m3u"],
+  td a[href*="stalker_portal"] {
+    font-size: 11.5px !important;
+    word-break: break-all;
+  }
+  td {
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+  }
 </style>
 </head>
 <body>
@@ -619,7 +748,7 @@ function checkPanelUpdate() {
         return;
       }
       if (d.update_available) {
-        st.style.color = '#d97706';
+        st.style.color = '#e0a800';
         st.textContent = 'Dostupna je nova verzija! (lokalno: ' + d.local + ' → novo: ' + d.remote + ', +' + d.behind + ' izmjena)';
         btn.style.display = 'inline-block';
       } else {

@@ -168,16 +168,103 @@ LOGIN_TEMPLATE = """<!doctype html>
 LICENSE_TEMPLATE = """<!doctype html>
 <html lang="hr"><head><meta charset="utf-8"><title>Licenca i Admini — mLinkTV</title>
 <style>
-  body { background:#0f172a; color:#f8fafc; font-family:system-ui,sans-serif; max-width:960px; margin:30px auto; padding:0 16px; }
-  .card { background:#1e293b; border:1px solid #334155; padding:20px; border-radius:10px; margin-bottom:18px; }
-  h2 { margin-top:0; }
-  input, select { padding:8px 10px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc; margin-right:6px; }
-  button, .btn { padding:8px 14px; background:#f97316; color:#fff; border:none; border-radius:6px; cursor:pointer; text-decoration:none; font-size:13px; font-weight:bold; }
-  .btn-gray { background:#475569; }
-  table { width:100%; border-collapse:collapse; margin-top:10px; }
-  th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:13px; }
-  .msg { background:#065f46; color:#a7f3d0; padding:8px 12px; border-radius:6px; margin-bottom:12px; }
-  .err { background:#7f1d1d; color:#fecaca; padding:8px 12px; border-radius:6px; margin-bottom:12px; }
+  * { box-sizing: border-box; }
+  body {
+    background: #f4f5f7;
+    color: #2b2f38;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    max-width: 980px;
+    margin: 28px auto;
+    padding: 0 18px 40px;
+    font-size: 14px;
+  }
+  .card {
+    background: #ffffff;
+    border: 1px solid #e2e6ed;
+    border-radius: 6px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  h1 { color: #252c61; font-size: 22px; margin: 0; }
+  h2 {
+    color: #252c61;
+    margin-top: 0;
+    margin-bottom: 14px;
+    font-size: 17px;
+    font-weight: 600;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 10px;
+  }
+  input, select, textarea {
+    padding: 8px 11px;
+    border-radius: 4px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #1f2937;
+    font-size: 13px;
+    margin-right: 6px;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: #4a4e91;
+    box-shadow: 0 0 0 2px rgba(74, 78, 145, 0.14);
+  }
+  button, .btn {
+    padding: 8px 15px;
+    background: #4a4e91;
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-block;
+  }
+  button:hover, .btn:hover { background: #3a3e78; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e6ed;
+  }
+  th {
+    background: #f8f9fb;
+    color: #4b5563;
+    font-weight: 600;
+    font-size: 12px;
+    text-transform: uppercase;
+    padding: 10px 12px;
+    border-bottom: 1px solid #dcdfe6;
+    text-align: left;
+  }
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #eef0f3;
+    font-size: 13px;
+  }
+  .btn-gray { background: #e5e7eb; color: #1f2937; }
+  .btn-gray:hover { background: #d1d5db; }
+  .btn-red { background: #dc2626; color: #ffffff; }
+  .btn-red:hover { background: #b91c1c; }
+  .msg, .ok {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    padding: 10px 12px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+  }
+  .err {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    padding: 10px 12px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+  }
 </style></head><body>
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
   <h1 style="margin:0;">⚙️ Računi i Licenca</h1>
@@ -481,27 +568,35 @@ def admin_installations():
     return f"""<!doctype html>
     <html><head><title>Aktivne instalacije — mLinkTV</title><meta charset="utf-8">
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
-        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #252c61; margin: 0; }}
+        .topbar {{ background: #252c61; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
         .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
-        .topbar a.orange {{ background: #ea580c; }}
+        .topbar a.orange {{ background: #3a3e78; }}
         .wrap {{ max-width: 1440px; margin: 24px auto; padding: 0 20px; }}
         .card {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: hidden; }}
         .card-header {{ padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
-        .card-header h2 {{ margin: 0; font-size: 18px; color: #0f172a; }}
+        .card-header h2 {{ margin: 0; font-size: 18px; color: #252c61; }}
         table {{ width: 100%; border-collapse: collapse; }}
         th, td {{ padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; vertical-align: middle; }}
         th {{ background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }}
         tr:hover td {{ background: #f8fafc; }}
-        input[type="text"] {{ background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-size: 12px; }}
-        button {{ background: #ea580c; color: #ffffff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; }}
+        input[type="text"] {{ background: #ffffff; color: #252c61; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-size: 12px; }}
+        button {{ background: #3a3e78; color: #ffffff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; }}
         button:hover {{ background: #c2410c; }}
-        code {{ background: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 12px; }}
+        code {{ background: #f1f5f9; color: #252c61; padding: 2px 6px; border-radius: 4px; font-size: 12px; }}
         a {{ color: #2563eb; text-decoration: none; }}
-    </style></head>
+    
+  body {{ background: #f4f5f7 !important; color: #2b2f38 !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important; }}
+  .topbar, header, body > div:first-of-type {{ background: #252c61 !important; color: #fff !important; box-shadow: 0 2px 6px rgba(0,0,0,0.16) !important; }}
+  input[type="text"], input[type="password"] {{ background: #ffffff !important; color: #1f2937 !important; border: 1px solid #d1d5db !important; border-radius: 4px !important; padding: 7px 10px !important; }}
+  button[type="submit"], .btn-orange, .btn-primary {{ background: #4a4e91 !important; color: #ffffff !important; border: none !important; border-radius: 4px !important; font-weight: 500 !important; }}
+  button[type="submit"]:hover, .btn-orange:hover, .btn-primary:hover {{ background: #3a3e78 !important; }}
+  th {{ background: #f8f9fb !important; color: #4b5563 !important; border-bottom: 1px solid #dcdfe6 !important; }}
+  td {{ border-bottom: 1px solid #eef0f3 !important; }}
+</style></head>
     <body>
         <div class="topbar">
-            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ea580c;">TV</span> — Aktivne instalacije</div>
+            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ffd22b;">TV</span> — Aktivne instalacije</div>
             <div>
                 <a href="/admin">← Natrag na Panel</a>
                 <a href="/admin/messages" class="orange">📩 Komunikacija klijenata</a>
@@ -724,14 +819,14 @@ def admin_messages_page():
     return f"""<!doctype html>
     <html><head><title>Komunikacija klijenata — mLinkTV</title><meta charset="utf-8">
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
-        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #252c61; margin: 0; }}
+        .topbar {{ background: #252c61; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
         .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
-        .topbar a.orange {{ background: #ea580c; }}
+        .topbar a.orange {{ background: #3a3e78; }}
         .wrap {{ max-width: 1400px; margin: 24px auto; padding: 0 20px; }}
         .card {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: hidden; }}
         .card-header {{ padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
-        .card-header h2 {{ margin: 0; font-size: 18px; color: #0f172a; }}
+        .card-header h2 {{ margin: 0; font-size: 18px; color: #252c61; }}
         table {{ width: 100%; border-collapse: collapse; }}
         th, td {{ padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; vertical-align: top; }}
         th {{ background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }}
@@ -739,7 +834,7 @@ def admin_messages_page():
     </style></head>
     <body>
         <div class="topbar">
-            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ea580c;">TV</span> — Komunikacija klijenata</div>
+            <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ffd22b;">TV</span> — Komunikacija klijenata</div>
             <div>
                 <a href="/admin">← Natrag na Panel</a>
                 <a href="/admin/installations" class="orange">📡 Instalacije (Licence)</a>
@@ -880,8 +975,8 @@ def view_remote_channels(machine_id):
     return f"""<!doctype html>
     <html><head><title>Kanali — {host}</title><meta charset="utf-8">
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }}
-        .topbar {{ background: #0f172a; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #252c61; margin: 0; }}
+        .topbar {{ background: #252c61; color: #f8fafc; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
         .topbar a {{ color: #f8fafc; text-decoration: none; background: #334155; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-left: 8px; }}
         .topbar a.blue {{ background: #2563eb; }}
         .wrap {{ max-width: 1400px; margin: 24px auto; padding: 0 20px; }}

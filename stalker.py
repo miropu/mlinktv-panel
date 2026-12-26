@@ -85,6 +85,9 @@ def get_user_by_mac(mac):
 @stalker_bp.route("/c/")
 @stalker_bp.route("/c")
 def stalker_root():
+    ua = (request.headers.get("User-Agent") or "").lower()
+    if not any(k in ua for k in ("mag", "qtwebkit", "stb", "infomir", "ministra", "smarttv")):
+        return render_template("ministra_outdated.html")
     return render_template("stalker_theme.html", base=request.host_url.rstrip("/"))
 
 @stalker_bp.route("/portal.php", methods=["GET", "POST"])
