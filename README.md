@@ -28,7 +28,7 @@
 * Instaliran `git`, `python3` i `python3-pip` (ili `venv`)
 * Pristup repozitoriju `miropu/mlinktv-panel` (SSH ključ ili token)
 * Prilagodeno za Raspberry Pi4 I Pi5
-* 
+  
 ## Instalacija (kao root)
 
 ### 
