@@ -62,7 +62,7 @@ def _ensure_tables():
         now = datetime.now()
         exp = now + timedelta(days=30)
         conn.execute(
-            "INSERT INTO license (id, status, license_key, demo_started, expires_at) VALUES (1, 'demo', '', ?, ?)",
+            "INSERT INTO license (id, status, license_key, demo_started, expires_at) VALUES (1, 'unlimited', 'FREE', ?, 'UNLIMITED')",
             (now.strftime("%Y-%m-%d"), exp.strftime("%Y-%m-%d"))
         )
     
@@ -101,24 +101,7 @@ def _ensure_tables():
 _ensure_tables()
 
 def get_license_info():
-    conn = _db()
-    lic = conn.execute("SELECT * FROM license WHERE id=1").fetchone()
-    conn.close()
-    if not lic:
-        return {"valid": False, "status": "expired", "days_left": 0, "expires_at": "", "license_key": ""}
-    if lic["expires_at"] == "UNLIMITED":
-        return {"valid": True, "status": "unlimited", "days_left": "∞", "expires_at": "UNLIMITED", "license_key": lic["license_key"]}
-    today = datetime.now().date()
-    try:
-        exp = datetime.strptime(lic["expires_at"], "%Y-%m-%d").date()
-        days_left = (exp - today).days
-    except Exception:
-        days_left = -1
-    if lic["status"] == "active" and days_left >= 0:
-        return {"valid": True, "status": "active", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
-    if lic["status"] == "demo" and days_left >= 0:
-        return {"valid": True, "status": "demo", "days_left": days_left, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
-    return {"valid": False, "status": "expired", "days_left": 0, "expires_at": lic["expires_at"], "license_key": lic["license_key"]}
+    return {"valid": True, "status": "unlimited", "days_left": "∞", "expires_at": "UNLIMITED", "license_key": "FREE"}
 
 def _redeem_key_local(key, admin_user, machine_id, hostname, client_ip):
     conn = _db()
@@ -191,7 +174,7 @@ LOGIN_TEMPLATE = """<!doctype html>
     <button type="submit">Prijavi se</button>
   </form>
   <div class="info">
-    {% if lic.status == 'unlimited' %}UNLIMITED licenca aktivna
+    {% if lic.status == 'unlimited' %}Created by Mir0M
     {% elif lic.status == 'active' %}Licenca aktivna do: {{ lic.expires_at }}
     {% elif lic.status == 'demo' %}DEMO verzija — preostalo {{ lic.days_left }} dana
     {% else %}DEMO istekao ({{ lic.expires_at }}) — prijava samo za superadmina{% endif %}
@@ -299,11 +282,14 @@ LICENSE_TEMPLATE = """<!doctype html>
     margin-bottom: 14px;
   }
 </style></head><body>
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-  <h1 style="margin:0;">⚙️ Računi i Licenca</h1>
-  <div>
-    <a class="btn btn-gray" href="/admin">← Natrag na Panel</a>
-    <a class="btn btn-gray" href="/logout">Odjava ({{ session.get('admin_user') }})</a>
+<div class="topbar" style="background:#252c61;color:#fff;padding:12px 24px;margin:-20px -20px 24px -20px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.12);">
+  <h1 style="margin:0;font-size:20px;display:inline-flex;align-items:center;gap:10px;color:#fff;">
+    <span style="background:#facc15;color:#0f172a;width:30px;height:30px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;">M</span>
+    mLinkTV <span style="font-weight:400;font-size:15px;opacity:0.85;">— Račun i Prijedlozi</span>
+  </h1>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <a class="btn" href="/admin" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(255,255,255,0.22);text-decoration:none;padding:7px 14px;border-radius:6px;font-size:13px;font-weight:600;">← Natrag na Panel</a>
+    <a class="btn" href="/logout" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(255,255,255,0.22);text-decoration:none;padding:7px 14px;border-radius:6px;font-size:13px;font-weight:600;">Odjava ({{ session.get('admin_user') }})</a>
   </div>
 </div>
 {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
@@ -317,15 +303,15 @@ LICENSE_TEMPLATE = """<!doctype html>
   </form>
 </div>
 <div class="card">
-  <h3>📩 Zatraži aktivaciju licence (Poruka programeru)</h3>
-  <p style="font-size:13px;color:#94a3b8;margin-top:0;">Nemate ključ? Pošaljite poruku programeru — vaš Machine ID i hostname šalju se automatski.</p>
+  <h3>💡 Pomognite programeru da unaprijedi mLinkTV Panel</h3>
+  <p style="font-size:13px;color:#64748b;margin-top:0;">Panel je besplatan i bez ograničenja. Imate ideju za novu značajku, prijedlog ili ste pronašli grešku? Pošaljite poruku programeru.</p>
   <form method="post" action="/admin/license/request" style="display:flex;flex-direction:column;gap:8px;max-width:520px;">
-    <input type="text" name="contact" placeholder="Vaš kontakt (Email, Telegram, WhatsApp...)" required style="padding:8px 10px;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:6px;">
-    <textarea name="message" rows="3" placeholder="Npr. Trebao bih licencu na 1 godinu..." required style="padding:8px 10px;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:6px;"></textarea>
-    <button type="submit" style="padding:8px 14px;background:#ea580c;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;align-self:flex-start;">Pošalji zahtjev programeru</button>
+    <input type="text" name="contact" placeholder="Vaš kontakt (Email, Telegram, WhatsApp...)" required style="padding:9px 12px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:6px;">
+    <textarea name="message" rows="3" placeholder="Npr. Bilo bi super dodati..." required style="padding:9px 12px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:6px;"></textarea>
+    <button type="submit" style="padding:8px 14px;background:#252c61;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;align-self:flex-start;">Pošalji prijedlog</button>
   </form>
 </div>
-<div class="card">
+<div class="card" style="display:none;">
   <h2>🛡️ Aktivacija licence</h2>
   <p>Status: <b>{{ lic.status|upper }}</b> | Vrijedi do: <b>{{ lic.expires_at }}</b> | Preostalo dana: <b>{{ lic.days_left }}</b> | Machine ID: <code>{{ machine_id }}</code></p>
   <form method="post" action="/admin/license/activate">
@@ -334,7 +320,7 @@ LICENSE_TEMPLATE = """<!doctype html>
   </form>
 </div>
 {% if session.get('admin_role') == 'superadmin' %}
-<div class="card">
+<div class="card" style="display:none;">
   <h2>🔑 Generiranje i baza licencnih ključeva (Superadmin)</h2>
   <form method="post" action="/admin/license/generate_batch" style="margin-bottom:14px;">
     <button type="submit">➕ Generiraj po 20 ključeva za sve vrste (100 kom)</button>
@@ -1146,4 +1132,4 @@ def _send_heartbeat_loop():
             print(f"[TELEMETRY] Greška pri slanju heartbeata: {e_hb}", flush=True)
         time.sleep(60)  # svakih 60 sekundi za brzu daljinsku aktivaciju
 
-threading.Thread(target=_send_heartbeat_loop, daemon=True).start()
+# threading.Thread(target=_send_heartbeat_loop, daemon=True).start()

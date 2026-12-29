@@ -1848,5 +1848,18 @@ def get_epg_channel_ids():
             pass
     return res
 
+
+@app.after_request
+def inject_i18n_script(response):
+    try:
+        if response.content_type and "text/html" in response.content_type:
+            html = response.get_data(as_text=True)
+            if "/static/i18n.js" not in html and "</body>" in html:
+                html = html.replace("</body>", '<script src="/static/i18n.js?v=15"></script></body>', 1)
+                response.set_data(html)
+    except Exception:
+        pass
+    return response
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8000, threaded=True)
