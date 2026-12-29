@@ -849,7 +849,9 @@ document.addEventListener('DOMContentLoaded', function() {
           onsubmit="return confirm('Jeste li sigurni? Trenutna baza će biti zamijenjena učitanom datotekom (stara će biti spremljena kao .bak).');">
       <p style="margin:0 0 8px 0;font-size:14px;">Učitajte spremljenu <code>.db</code> datoteku i nastavite raditi:</p>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <input type="file" name="backup_file" accept=".db" required>
+        <input type="file" id="backup_file" name="backup_file" accept=".db" required style="display:none;" onchange="document.getElementById('backup_file_name').textContent = this.files.length ? this.files[0].name : (localStorage.getItem('lang') === 'en' ? 'No file chosen' : 'Nije odabrana datoteka');">
+        <label for="backup_file" style="background:#e2e8f0;color:#1e293b;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;border:1px solid #cbd5e1;">Odaberi datoteku</label>
+        <span id="backup_file_name" style="font-size:13px;color:#64748b;">Nije odabrana datoteka</span>
         <button type="submit" style="background:#3b4b8b;color:#fff;padding:9px 18px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">⬆ Vrati backup (.db)</button>
       </div>
     </form>
