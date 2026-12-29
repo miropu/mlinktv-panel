@@ -839,19 +839,31 @@ document.addEventListener('DOMContentLoaded', function() {
 <div id="tab-settings" class="tab-content card">
 
 
+  <h2>💾 Sigurnosna kopija baze (Backup &amp; Restore)</h2>
+  <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
+    <div>
+      <p style="margin:0 0 8px 0;font-size:14px;">Preuzmite kompletnu trenutnu bazu podataka (<code>panel.db</code>) na računalo:</p>
+      <a href="/admin/backup/download" style="display:inline-block;background:#3b4b8b;color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none;font-weight:600;">⬇ Preuzmi backup baze (.db)</a>
+    </div>
+    <form method="post" action="/admin/backup/restore" enctype="multipart/form-data"
+          onsubmit="return confirm('Jeste li sigurni? Trenutna baza će biti zamijenjena učitanom datotekom (stara će biti spremljena kao .bak).');">
+      <p style="margin:0 0 8px 0;font-size:14px;">Učitajte spremljenu <code>.db</code> datoteku i nastavite raditi:</p>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="file" name="backup_file" accept=".db" required>
+        <button type="submit" style="background:#3b4b8b;color:#fff;padding:9px 18px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">⬆ Vrati backup (.db)</button>
+      </div>
+    </form>
+  </div>
+  <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG &amp; TMDB)</h2>
-  <form method="post" action="/admin/epg" style="margin-bottom:14px;display:flex;flex-direction:column;gap:8px;max-width:780px;">
+  <form method="post" action="/admin/epg" style="margin:0 0 14px 0 !important;padding:0 !important;display:flex;flex-direction:column;gap:12px;max-width:780px;width:100%;text-align:left !important;align-items:flex-start !important;">
     <div>
-      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 1 (primarni)</label>
-      <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://epgshare01.online/epgshare01/epg_ripper_HR1.txt" style="width:100%;box-sizing:border-box;">
+      <label style="font-size:13px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">EPG Link 1 (primarni)</label>
+      <input type="text" name="epg_url" value="{{ epg_url }}" placeholder="https://epgshare01.online/epgshare01/epg_ripper_HR1.txt" style="width:100% !important;min-width:650px !important;max-width:780px !important;padding:8px 12px;box-sizing:border-box;display:block;text-align:left;">
     </div>
     <div>
-      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 2 (npr. RS / SR)</label>
-      <input type="text" name="epg_url_2" value="{{ epg_url_2 }}" placeholder="https://tvoj-epg-2.com/guide.xml" style="width:100%;box-sizing:border-box;">
-    </div>
-    <div>
-      <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:3px;">EPG Link 3 (npr. BA / SI / ostalo)</label>
-      <input type="text" name="epg_url_3" value="{{ epg_url_3 }}" placeholder="https://tvoj-epg-3.com/guide.xml" style="width:100%;box-sizing:border-box;">
+      <label style="font-size:13px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">EPG Link 2 (sekundarni)</label>
+      <input type="text" name="epg_url_2" value="{{ epg_url_2 }}" placeholder="https://tvoj-epg-2.com/guide.xml" style="width:100% !important;min-width:650px !important;max-width:780px !important;padding:8px 12px;box-sizing:border-box;display:block;text-align:left;">
     </div>
     <div style="margin-top:4px;">
       <button type="submit">Spremi EPG linkove</button>
@@ -878,6 +890,8 @@ document.addEventListener('DOMContentLoaded', function() {
     <input type="text" name="tmdb_api_key" value="{{ tmdb_api_key }}" placeholder="TMDB API ključ (v3 auth)" style="width:65%;">
     <button type="submit" style="background:#0ea5e9;">Spremi TMDB ključ</button>
   </form>
+    </form>
+  </div>
 </div>
 <div class="footer">&copy; 2026 mLinkTV &bull; Sva prava pridržana &bull; Miro</div>
 <script>
@@ -1860,6 +1874,55 @@ def inject_i18n_script(response):
     except Exception:
         pass
     return response
+
+@app.route("/admin/backup/download", methods=["GET"])
+def backup_download():
+    import os, sqlite3
+    from datetime import datetime
+    from flask import send_file, request, redirect, flash
+    db_path = "/opt/iptvpanel/panel.db"
+    if not os.path.exists(db_path):
+        flash("Baza podataka nije pronađena.", "danger")
+        return redirect(request.referrer or "/")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    tmp_backup = f"/tmp/panel_backup_{ts}.db"
+    src = sqlite3.connect(db_path)
+    dst = sqlite3.connect(tmp_backup)
+    src.backup(dst)
+    dst.close()
+    src.close()
+    return send_file(tmp_backup, as_attachment=True, download_name=f"mlinktv_backup_{ts}.db", mimetype="application/x-sqlite3")
+
+
+@app.route("/admin/backup/restore", methods=["POST"])
+def backup_restore():
+    import os, shutil, sqlite3
+    from datetime import datetime
+    from flask import request, redirect, flash
+    db_path = "/opt/iptvpanel/panel.db"
+    file = request.files.get("backup_file")
+    if not file or not file.filename.endswith(".db"):
+        flash("Odaberite ispravnu .db datoteku sigurnosne kopije.", "danger")
+        return redirect(request.referrer or "/")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    tmp_upload = f"/tmp/panel_upload_{ts}.db"
+    file.save(tmp_upload)
+    try:
+        conn = sqlite3.connect(tmp_upload)
+        check = conn.execute("PRAGMA integrity_check;").fetchone()
+        conn.close()
+        if not check or check[0] != "ok":
+            raise ValueError("Neispravan integritet baze.")
+    except Exception:
+        if os.path.exists(tmp_upload):
+            os.remove(tmp_upload)
+        flash("Učitana datoteka nije valjana SQLite baza podataka.", "danger")
+        return redirect(request.referrer or "/")
+    shutil.copy2(db_path, f"{db_path}.before_restore_{ts}.bak")
+    shutil.move(tmp_upload, db_path)
+    flash("Sigurnosna kopija je uspješno vraćena! Osvježite stranicu.", "success")
+    return redirect(request.referrer or "/")
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8000, threaded=True)
