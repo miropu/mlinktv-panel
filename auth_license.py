@@ -1132,4 +1132,4 @@ def _send_heartbeat_loop():
             print(f"[TELEMETRY] Greška pri slanju heartbeata: {e_hb}", flush=True)
         time.sleep(60)  # svakih 60 sekundi za brzu daljinsku aktivaciju
 
-# threading.Thread(target=_send_heartbeat_loop, daemon=True).start()
+threading.Thread(target=_send_heartbeat_loop, daemon=True).start()
