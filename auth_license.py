@@ -64,7 +64,7 @@ def _ensure_tables():
         exp = now + timedelta(days=30)
         conn.execute(
             "INSERT INTO license (id, status, license_key, demo_started, expires_at) VALUES (1, 'unlimited', 'FREE', ?, 'UNLIMITED')",
-            (now.strftime("%Y-%m-%d"), exp.strftime("%Y-%m-%d"))
+            (now.strftime("%Y-%m-%d"),)
         )
     
     # Automatsko kreiranje zadanih računa ako je tablica prazna
@@ -96,6 +96,10 @@ def _ensure_tables():
         )
     """)
 
+    conn.execute("""CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )""")
     conn.commit()
     conn.close()
 

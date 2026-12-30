@@ -1024,7 +1024,7 @@ function filterLogos(){
 }
 function renderLogos(list){
   const g=document.getElementById('logo-grid');
-  g.innerHTML=list.length?list.map(l=>`<div onclick="selectLogo('${l.url}')" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:8px;cursor:pointer;text-align:center;"><img src="${l.url}" loading="lazy" style="height:40px;max-width:100%;object-fit:contain;"><div style="font-size:10px;word-break:break-all;margin-top:4px;">${l.name.replace(/\.[^.]+$/,'')}</div></div>`).join(''):'<div style="grid-column:1/-1;text-align:center;color:#64748b;">Nema logotipa.</div>';
+  g.innerHTML=list.length?list.map(l=>`<div onclick="selectLogo('${l.url}')" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:8px;cursor:pointer;text-align:center;"><img src="${l.url}" loading="lazy" style="height:40px;max-width:100%;object-fit:contain;"><div style="font-size:10px;word-break:break-all;margin-top:4px;">${l.name.replace(/\\.[^.]+$/,'')}</div></div>`).join(''):'<div style="grid-column:1/-1;text-align:center;color:#64748b;">Nema logotipa.</div>';
 }
 function selectLogo(u){
   document.getElementById('edit_logo_url').value=u;
