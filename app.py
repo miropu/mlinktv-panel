@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # Autorska prava i uvjeti korištenja — mLinkTV
 #
-# © 2026 Miroslav Milaković. Sva prava pridržana.
+# © 2026 Mir0M. Sva prava pridržana.
 #
 # Ovaj softver (mLinkTV IPTV Panel) i prateća dokumentacija zaštićeni su
 # autorskim pravima. Njegovo korištenje podliježe sljedećim uvjetima:
@@ -261,7 +261,8 @@ def live_redirect(cid):
     from datetime import datetime
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
-    conn.execute("UPDATE users SET last_seen=?, last_ip=? WHERE username=?", (now_str, client_ip, user))
+    ch_name = ch["name"] if ch and "name" in ch.keys() else ""
+    conn.execute("UPDATE users SET last_seen=?, last_ip=?, last_channel=? WHERE username=?", (now_str, client_ip, ch_name, user))
     conn.commit()
     conn.close()
     target = pick_working_url(ch["url"], ch["backup_url"], ch["use_backup"])
@@ -1631,7 +1632,7 @@ def admin_api_online():
     conn = get_db()
     cutoff = (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
     rows = conn.execute(
-        "SELECT id, username, mac, last_ip, last_seen, active FROM users WHERE last_seen >= ? ORDER BY last_seen DESC",
+        "SELECT id, username, mac, last_ip, last_seen, last_channel, active FROM users WHERE last_seen >= ? ORDER BY last_seen DESC",
         (cutoff,)
     ).fetchall()
     conn.close()
@@ -1750,6 +1751,7 @@ async function loadOnline() {
       <td>${u.mac || "-"}</td>
       <td>${u.last_ip || "-"}</td>
       <td>${u.last_seen || "-"}</td>
+      <td><b style="color:#2563eb;">${u.last_channel || "-"}</b></td>
       <td style="color:${u.active ? '#4ade80' : '#f87171'}; font-weight:bold;">${u.active ? 'AKTIVAN' : 'BANIRAN'}</td>
     </tr>`
   ).join("");
