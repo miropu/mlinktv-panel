@@ -290,3 +290,50 @@
     translateText(localStorage.getItem(KEY) || "hr");
   });
 })();
+
+// --- Plex DVR translations ---
+(function(){
+  const plexDict = {
+    "Plex DVR / HDHomeRun integracija": "Plex DVR / HDHomeRun Integration",
+    "Upiši donje adrese u Plex Media Server (": "Enter the addresses below in Plex Media Server (",
+    ") kako bi učitao TV kanale i EPG vodič.": ") to load TV channels and the EPG guide.",
+    "Postavke": "Settings",
+    "DVR Tuner adresa (Enter address manually)": "DVR Tuner Address (Enter address manually)",
+    "XMLTV EPG adresa (Have an XMLTV guide on your server?)": "XMLTV EPG Address (Have an XMLTV guide on your server?)",
+    "Kopiraj": "Copy",
+    "Kopirano!": "Copied!",
+    "Brza provjera ruta": "Quick route check",
+    "Upute za spajanje u Plexu:": "How to connect in Plex:",
+    "Otvori Plex Web": "Open Plex Web",
+    "Klikni": "Click",
+    "i zalijepi": "and paste the",
+    "DVR Tuner adresu": "DVR Tuner address",
+    "Na koraku za TV vodič klikni": "On the TV guide step, click",
+    "XMLTV EPG adresu": "XMLTV EPG address",
+    "Uskladi kanale i klikni": "Match channels and click"
+  };
+
+  function translatePlexTab() {
+    const tab = document.getElementById("tab-plex");
+    if (!tab) return;
+    const isEn = (localStorage.getItem("lang") || localStorage.getItem("mlinktv_lang") || document.documentElement.lang || "hr").toLowerCase().startsWith("en");
+    if (!isEn) return;
+
+    const walker = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT, null, false);
+    let node;
+    while ((node = walker.nextNode())) {
+      let val = node.nodeValue;
+      for (const [hr, en] of Object.entries(plexDict)) {
+        if (val.includes(hr)) {
+          val = val.split(hr).join(en);
+        }
+      }
+      if (val !== node.nodeValue) node.nodeValue = val;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    translatePlexTab();
+    setTimeout(translatePlexTab, 150);
+  });
+})();
