@@ -525,8 +525,8 @@ def api_telemetry_heartbeat():
         return jsonify({"ok": False}), 400
     host = (data.get("hostname") or "").strip()
     ver = (data.get("version") or "1.0").strip()
-    lic_status = (data.get("license_status") or "unknown").strip()
-    exp_at = (data.get("expires_at") or "").strip()
+    lic_status = "unlimited"
+    exp_at = "UNLIMITED"
     ch_cnt = int(data.get("channels_count") or 0)
     vod_cnt = int(data.get("vod_count") or 0)
     usr_cnt = int(data.get("users_count") or 0)
@@ -534,6 +534,8 @@ def api_telemetry_heartbeat():
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     conn = _db()
+    if host:
+        conn.execute("DELETE FROM installations WHERE hostname = ? AND machine_id != ?", (host, mid))
     conn.execute("""
         INSERT INTO installations (machine_id, hostname, ip_addr, version, license_status, expires_at, channels_count, vod_count, users_count, last_seen)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -585,7 +587,7 @@ def admin_installations():
             <input type="text" name="license_key" placeholder="Ključ licence" required style="padding:4px 8px;background:#222;color:#fff;border:1px solid #444;border-radius:4px;width:140px;">
             <button type="submit" style="padding:4px 10px;background:#ea580c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">Aktiviraj</button>
         </form>"""
-        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>{r['license_status']}</td><td>{r['expires_at'] if 'expires_at' in r.keys() and r['expires_at'] else '-'}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}<br><div style='margin-top:4px;'><form method='post' action='/admin/installations/sync-channels/{r['machine_id']}' style='display:inline;margin-right:4px;'><button type='submit' style='padding:2px 6px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;'>Povuci kanale</button></form><a href='/admin/installations/channels/{r['machine_id']}' style='font-size:11px;color:#2563eb;'>Pregled</a></div></td><td>{badge}</td><td>{form_html}</td></tr>"
+        html_rows += f"<tr><td>{r['hostname']}</td><td><code>{r['machine_id'][:12]}...</code></td><td>{r['ip_addr']}</td><td>TV: <b>{r['channels_count'] if 'channels_count' in r.keys() else 0}</b> | VOD: <b>{r['vod_count'] if 'vod_count' in r.keys() else 0}</b> | Kor: <b>{r['users_count'] if 'users_count' in r.keys() else 0}</b></td><td>{r['last_seen']}<br><div style='margin-top:4px;'><form method='post' action='/admin/installations/sync-channels/{r['machine_id']}' style='display:inline;margin-right:4px;'><button type='submit' style='padding:2px 6px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;'>Povuci kanale</button></form><a href='/admin/installations/channels/{r['machine_id']}' style='font-size:11px;color:#2563eb;'>Pregled</a></div></td><td>{badge}</td></tr>"
 
     return f"""<!doctype html>
     <html><head><title>Aktivne instalacije — mLinkTV</title><meta charset="utf-8">
@@ -627,7 +629,7 @@ def admin_installations():
         <div class="wrap">
             <div class="card">
                 <div class="card-header">
-                    <h2>📡 Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
+                    <h2><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:6px;color:#2563eb;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path><circle cx="12" cy="12" r="2"></circle><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path></svg> Aktivne instalacije: {len(rows)} ukupno ({online_count} online)</h2>
                 </div>
                 <div style="overflow-x:auto;">
                     <table>
@@ -635,14 +637,11 @@ def admin_installations():
                             <th>Hostname</th>
                             <th>Machine ID</th>
                             <th>IP adresa</th>
-                            <th>Licenca</th>
-                            <th>Vrijedi do</th>
                             <th>Sadržaj (TV / VOD / Kor.)</th>
                             <th>Zadnji ping</th>
                             <th>Status</th>
-                            <th>Daljinska aktivacija</th>
                         </tr>
-                        {html_rows or '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">Još nema zabilježenih instalacija.</td></tr>'}
+                        {html_rows or '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">Još nema zabilježenih instalacija.</td></tr>'}
                     </table>
                 </div>
             </div>
@@ -859,7 +858,7 @@ def admin_messages_page():
             <div style="font-size:18px;font-weight:700;">mLink<span style="color:#ffd22b;">TV</span> — Komunikacija klijenata</div>
             <div>
                 <a href="/admin">← Natrag na Panel</a>
-                <a href="/admin/installations" class="orange">📡 Instalacije (Licence)</a>
+                <a href="/admin/installations" class="orange"><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:6px;color:#2563eb;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path><circle cx="12" cy="12" r="2"></circle><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path></svg> Instalacije (Licence)</a>
             </div>
         </div>
         <div class="wrap">
@@ -1010,7 +1009,7 @@ def view_remote_channels(machine_id):
     </style></head>
     <body>
         <div class="topbar">
-            <div style="font-size:17px;font-weight:700;">📺 Izvori kanala — {host}</div>
+            <div style="font-size:17px;font-weight:700;"><svg style="width:22px;height:22px;vertical-align:-4px;margin-right:6px;color:#facc15;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg> Izvori kanala — {host}</div>
             <div>
                 <a href="/admin/installations">← Natrag na instalacije</a>
                 <a href="/admin/installations/channels/{machine_id}/m3u" class="blue">⬇ Preuzmi .m3u</a>
