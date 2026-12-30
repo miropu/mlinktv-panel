@@ -81,6 +81,7 @@ def init_db():
         poster TEXT
     )""")
     c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('epg_url', '')")
+    c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('auto_logout_minutes', '10')")
     c.execute("INSERT OR IGNORE INTO users (username, password, active, expires) VALUES ('test', '1234', 1, '2027-12-31')")
     try:
         conn.execute("ALTER TABLE users ADD COLUMN allowed_groups TEXT DEFAULT ''")
@@ -912,6 +913,11 @@ document.addEventListener('DOMContentLoaded', function() {
       <label style="font-size:13px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">EPG Link 2 (sekundarni)</label>
       <input type="text" name="epg_url_2" value="{{ epg_url_2 }}" placeholder="https://tvoj-epg-2.com/guide.xml" style="width:100% !important;min-width:650px !important;max-width:780px !important;padding:8px 12px;box-sizing:border-box;display:block;text-align:left;">
     </div>
+    <div style="margin-top:14px;">
+      <label style="display:block;font-weight:bold;margin-bottom:6px;">Automatska odjava nakon neaktivnosti (minute)</label>
+      <input type="number" name="auto_logout_minutes" min="0" max="1440" value="{{ auto_logout_minutes }}" style="width:140px;padding:8px 12px;box-sizing:border-box;">
+      <small style="display:block;color:#64748b;margin-top:4px;">0 = isključeno. Zadano: 10 minuta.</small>
+    </div>
     <div style="margin-top:4px;">
       <button type="submit">Spremi EPG linkove</button>
     </div>
@@ -978,6 +984,22 @@ function openTab(n){
   window.scrollTo(0, 0);document.querySelectorAll('.tab-content,.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById('tab-'+n).classList.add('active');document.querySelector('.tab-btn[data-tab="'+n+'"]').classList.add('active');localStorage.setItem('mlinktv_tab',n);}
 async function fetchTMDB(){const q=document.getElementById('vod_title').value.trim();if(!q){alert('Upiši naziv filma prvo!');return;}const r=await fetch('/admin/tmdb/search?q='+encodeURIComponent(q));const d=await r.json();if(d.error){alert(d.error);return;}document.getElementById('vod_title').value=d.title||q;document.getElementById('vod_grp').value=d.grp||'Filmovi';document.getElementById('vod_poster').value=d.poster||'';document.getElementById('vod_overview').value=d.overview||'';}
 const st=localStorage.getItem('mlinktv_tab')||'users';openTab(document.getElementById('tab-'+st)?st:'users');
+</script>
+<script>
+(function(){
+  const mins = parseInt("{{ auto_logout_minutes|default(10) }}", 10);
+  if (!mins || mins <= 0) return;
+  const limitMs = mins * 60 * 1000;
+  let timer;
+  function resetTimer() {
+    clearTimeout(timer);
+    timer = setTimeout(() => { window.location.href = "/logout"; }, limitMs);
+  }
+  ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click"].forEach(ev => {
+    document.addEventListener(ev, resetTimer, { passive: true });
+  });
+  resetTimer();
+})();
 </script>
 </body></html>
 """
@@ -1267,6 +1289,8 @@ def admin():
     row_e1 = conn.execute("SELECT value FROM settings WHERE key='epg_url'").fetchone()
     row_e2 = conn.execute("SELECT value FROM settings WHERE key='epg_url_2'").fetchone()
     row_e3 = conn.execute("SELECT value FROM settings WHERE key='epg_url_3'").fetchone()
+    row_al = conn.execute("SELECT value FROM settings WHERE key='auto_logout_minutes'").fetchone()
+    auto_logout_minutes = row_al[0] if row_al and row_al[0] is not None else "10"
     epg = row_e1["value"] if row_e1 else ""
     epg_2 = row_e2["value"] if row_e2 else ""
     epg_3 = row_e3["value"] if row_e3 else ""
@@ -1279,7 +1303,7 @@ def admin():
     categories = conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, name ASC").fetchall()
     radios = conn.execute("SELECT * FROM radio ORDER BY number ASC, id ASC").fetchall()
     conn.close()
-    return render_template_string(TEMPLATE, epg_url=epg, epg_url_2=epg_2, epg_url_3=epg_3, tmdb_api_key=tmdb_key, users=users, channels=channels, next_channel_num=next_channel_num, vods=vods, categories=categories, radios=radios, base=request.host_url.rstrip("/"))
+    return render_template_string(TEMPLATE, epg_url=epg, epg_url_2=epg_2, epg_url_3=epg_3, auto_logout_minutes=auto_logout_minutes, tmdb_api_key=tmdb_key, users=users, channels=channels, next_channel_num=next_channel_num, vods=vods, categories=categories, radios=radios, base=request.host_url.rstrip("/"))
 
 
 @app.route("/admin/category/add", methods=["POST"])
@@ -1333,6 +1357,10 @@ def save_epg():
     c_epg = get_db()
     c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_2', ?)", (u2,))
     c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('epg_url_3', ?)", (u3,))
+    al_val = (request.form.get("auto_logout_minutes") or "10").strip()
+    if not al_val.isdigit():
+        al_val = "10"
+    c_epg.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('auto_logout_minutes', ?)", (al_val,))
     c_epg.commit()
     c_epg.close()
     return redirect(url_for("admin"))

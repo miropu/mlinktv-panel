@@ -337,3 +337,28 @@
     setTimeout(translatePlexTab, 150);
   });
 })();
+
+// --- Auto-logout translations ---
+(function(){
+  const dict = {
+    "Automatska odjava nakon neaktivnosti (minute)": "Auto-logout after inactivity (minutes)",
+    "0 = isključeno. Zadano: 10 minuta.": "0 = disabled. Default: 10 minutes."
+  };
+  function translateAutoLogout() {
+    const isEn = (localStorage.getItem("lang") || localStorage.getItem("mlinktv_lang") || document.documentElement.lang || "hr").toLowerCase().startsWith("en");
+    if (!isEn) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    let node;
+    while ((node = walker.nextNode())) {
+      let val = node.nodeValue;
+      for (const [hr, en] of Object.entries(dict)) {
+        if (val.includes(hr)) val = val.split(hr).join(en);
+      }
+      if (val !== node.nodeValue) node.nodeValue = val;
+    }
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    translateAutoLogout();
+    setTimeout(translateAutoLogout, 150);
+  });
+})();
