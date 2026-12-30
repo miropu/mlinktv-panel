@@ -618,6 +618,7 @@ TEMPLATE = """
   <button class="tab-btn" data-tab="live" onclick="openTab('live')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg> TV Kanali ({{ channels|length }})</button>
   <button class="tab-btn" data-tab="vod" onclick="openTab('vod')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg> Videoteka ({{ vods|length }})</button>
   <button class="tab-btn" data-tab="radio" onclick="openTab('radio')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio ({{ radios|length }})</button>
+  <button class="tab-btn" data-tab="plex" onclick="openTab('plex')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg> Plex DVR</button>
   <button class="tab-btn" data-tab="settings" onclick="openTab('settings')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG / TMDB)</button>
   <button class="tab-btn" data-tab="update" onclick="openTab('update')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Nadogradnja sustava <span id="update-badge" style="display:none;background:#f97316;color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;margin-left:auto;"></span></button>
   <a href="/admin/online" id="online-nav-btn" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-flex;align-items:center;gap:6px;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online (<span id="online-cnt">...</span>)</a>
@@ -629,6 +630,49 @@ TEMPLATE = """
         {% endif %}
     </a>
     {% endif %}
+</div>
+<div id="tab-plex" class="tab-content card">
+  <h2><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:6px;color:#2563eb;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg> Plex DVR / HDHomeRun integracija</h2>
+  <p style="color:#475569;margin-top:4px;">Upiši donje adrese u Plex Media Server (<b>Postavke &rarr; Live TV &amp; DVR &rarr; Set Up Plex DVR</b>) kako bi učitao TV kanale i EPG vodič.</p>
+
+  <div style="display:grid;gap:14px;max-width:720px;margin:18px 0;">
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">DVR Tuner adresa (Enter address manually)</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="plex-dvr-url" readonly value="{{ request.host_url.rstrip('/') }}/plex" style="flex:1;font-family:monospace;background:#fff;">
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('plex-dvr-url').value);this.textContent='Kopirano!';setTimeout(()=>this.textContent='Kopiraj',1500);">Kopiraj</button>
+      </div>
+    </div>
+
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">XMLTV EPG adresa (Have an XMLTV guide on your server?)</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="plex-epg-url" readonly value="{{ request.host_url.rstrip('/') }}/plex/epg.xml" style="flex:1;font-family:monospace;background:#fff;">
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('plex-epg-url').value);this.textContent='Kopirano!';setTimeout(()=>this.textContent='Kopiraj',1500);">Kopiraj</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin:18px 0;">
+    <h3 style="font-size:14px;color:#334155;margin-bottom:8px;">Brza provjera ruta</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <a href="/plex/discover.json" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">discover.json</a>
+      <a href="/plex/lineup_status.json" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">lineup_status.json</a>
+      <a href="/plex/lineup.json" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">lineup.json</a>
+      <a href="/plex/device.xml" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">device.xml</a>
+      <a href="/plex/epg.xml" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">epg.xml</a>
+    </div>
+  </div>
+
+  <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:14px;max-width:720px;font-size:13px;color:#92400e;">
+    <b>Upute za spajanje u Plexu:</b>
+    <ol style="margin:6px 0 0 18px;padding:0;line-height:1.6;">
+      <li>Otvori Plex Web &rarr; <b>Settings</b> &rarr; <b>Live TV &amp; DVR</b> &rarr; <b>Set Up Plex DVR</b>.</li>
+      <li>Klikni <b>Don't see your HDHomeRun device? Enter its network address manually</b> i zalijepi <b>DVR Tuner adresu</b>.</li>
+      <li>Na koraku za TV vodič klikni <b>Have an XMLTV guide on your server?</b> i zalijepi <b>XMLTV EPG adresu</b>.</li>
+      <li>Uskladi kanale i klikni <b>Continue</b>.</li>
+    </ol>
+  </div>
 </div>
 <div id="tab-users" class="tab-content card">
   <h2><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Korisnici</h2>
