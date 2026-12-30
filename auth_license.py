@@ -13,8 +13,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 auth_bp = Blueprint("auth_bp", __name__)
 DB_PATH = "/opt/iptvpanel/panel.db"
-LICENSE_SECRET = os.environ.get("LICENSE_SECRET", "")
-LICENSE_SERVER_URL = os.environ.get("LICENSE_SERVER_URL", "")
+LICENSE_SECRET = os.environ.get("LICENSE_SECRET", "MLINKTV_MASTER_2026_SECRET")
+LICENSE_SERVER_URL = os.environ.get("LICENSE_SERVER_URL", "https://cvbn6789.mnetwork.eu.org")
 
 def _db():
     conn = sqlite3.connect(DB_PATH)
