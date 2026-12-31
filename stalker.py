@@ -2,7 +2,7 @@ import hashlib
 import time
 from datetime import datetime
 from urllib.parse import unquote
-from flask import Blueprint, request, jsonify, render_template
+from flask import Response, Blueprint, request, jsonify, render_template
 
 stalker_bp = Blueprint("stalker", __name__)
 TOKEN_MAC_MAP = {}
@@ -484,3 +484,41 @@ def stalker_logo_proxy():
         return send_file(out, mimetype="image/png", max_age=86400)
     except Exception:
         return "", 404
+
+@stalker_bp.route("/version.js")
+@stalker_bp.route("/c/version.js")
+@stalker_bp.route("/stalker_portal/c/version.js")
+@stalker_bp.route("/stalker_portal/c/c/version.js")
+@stalker_bp.route("/c/stalker_portal/c/version.js")
+def stalker_version_js():
+    return Response("var ver = '5.6.10';\n", mimetype="application/javascript")
+
+@stalker_bp.route("/auth/token", methods=["POST", "GET"])
+@stalker_bp.route("/c/auth/token", methods=["POST", "GET"])
+@stalker_bp.route("/stalker_portal/auth/token", methods=["POST", "GET"])
+@stalker_bp.route("/stalker_portal/c/auth/token", methods=["POST", "GET"])
+def stalker_auth_token():
+    import secrets
+    data = request.get_json(silent=True) or {}
+    form = request.form.to_dict() if request.form else {}
+    args = request.args.to_dict() if request.args else {}
+    username = (form.get("username") or data.get("username") or args.get("username") or "").strip()
+    password = (form.get("password") or data.get("password") or args.get("password") or "").strip()
+    print(f"DEBUG_AUTH_TOKEN: user={username} grant={form.get('grant_type')} client={form.get('client_type')}", flush=True)
+    token = secrets.token_hex(16).lower()
+    refresh = secrets.token_hex(16).lower()
+    return jsonify({
+        "token_type": "Bearer",
+        "access_token": token,
+        "refresh_token": refresh,
+        "expires_in": 86400,
+        "user_id": "1",
+        "status": "OK",
+        "results": {
+            "token_type": "Bearer",
+            "access_token": token,
+            "refresh_token": refresh,
+            "expires_in": 86400,
+            "user_id": "1"
+        }
+    })

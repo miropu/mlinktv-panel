@@ -1,10 +1,6 @@
-*.db
-*.sqlite
-*.sqlite3
+*.db.*
 *.bak
+*.bak_*
 __pycache__/
 *.pyc
 .env
-venv/
-*.log
-panel.db

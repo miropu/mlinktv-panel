@@ -362,3 +362,40 @@
     setTimeout(translateAutoLogout, 150);
   });
 })();
+
+// --- TVHeadend translations ---
+(function(){
+  const tvhDict = {
+    "TVHeadend integracija": "TVHeadend Integration",
+    "Upiši donje adrese u TVHeadend klijentsku aplikaciju (npr.": "Enter the addresses below into your TVHeadend client app (e.g.",
+    ") kako bi učitao TV kanale i EPG vodič.": ") to load TV channels and the EPG guide.",
+    "TVHeadend Server adresa": "TVHeadend Server Address",
+    "M3U Playlista (TVHeadend format)": "M3U Playlist (TVHeadend format)",
+    "XMLTV EPG adresa": "XMLTV EPG Address",
+    "Kopiraj": "Copy",
+    "Kopirano!": "Copied!",
+    "Brza provjera API ruta": "Quick API route check"
+  };
+
+  function translateTvhTab() {
+    const tab = document.getElementById("tab-tvh");
+    if (!tab) return;
+    const isEn = (localStorage.getItem("lang") || localStorage.getItem("mlinktv_lang") || document.documentElement.lang || "hr").toLowerCase().startsWith("en");
+    if (!isEn) return;
+
+    const walker = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT, null, false);
+    let node;
+    while ((node = walker.nextNode())) {
+      let val = node.nodeValue;
+      for (const [hr, en] of Object.entries(tvhDict)) {
+        if (val.includes(hr)) val = val.split(hr).join(en);
+      }
+      if (val !== node.nodeValue) node.nodeValue = val;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    translateTvhTab();
+    setTimeout(translateTvhTab, 150);
+  });
+})();
