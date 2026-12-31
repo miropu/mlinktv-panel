@@ -620,6 +620,7 @@ TEMPLATE = """
   <button class="tab-btn" data-tab="vod" onclick="openTab('vod')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg> Videoteka ({{ vods|length }})</button>
   <button class="tab-btn" data-tab="radio" onclick="openTab('radio')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Radio ({{ radios|length }})</button>
   <button class="tab-btn" data-tab="plex" onclick="openTab('plex')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg> Plex DVR</button>
+  <button class="tab-btn" data-tab="tvh" onclick="openTab('tvh')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg> TVHeadend</button>
   <button class="tab-btn" data-tab="settings" onclick="openTab('settings')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Postavke (EPG / TMDB)</button>
   <button class="tab-btn" data-tab="update" onclick="openTab('update')"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Nadogradnja sustava <span id="update-badge" style="display:none;background:#f97316;color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;margin-left:auto;"></span></button>
   <a href="/admin/online" id="online-nav-btn" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-flex;align-items:center;gap:6px;"><svg style="width:18px;height:18px;min-width:18px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg> Online (<span id="online-cnt">...</span>)</a>
@@ -673,6 +674,138 @@ TEMPLATE = """
       <li>Na koraku za TV vodič klikni <b>Have an XMLTV guide on your server?</b> i zalijepi <b>XMLTV EPG adresu</b>.</li>
       <li>Uskladi kanale i klikni <b>Continue</b>.</li>
     </ol>
+  </div>
+</div>
+<div id="tab-tvh" class="tab-content card">
+  <h2><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:6px;color:#2563eb;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg> TVHeadend integracija</h2>
+  <p style="color:#475569;margin-top:4px;">Upiši donje adrese u TVHeadend klijentsku aplikaciju (npr. <b>Kodi TVHeadend PVR</b>, <b>TVHClient</b>) kako bi učitao TV kanale i EPG vodič.</p>
+
+  <div style="display:grid;gap:14px;max-width:720px;margin:18px 0;">
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">TVHeadend Server adresa</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="tvh-server-url" readonly value="{{ request.host_url.rstrip('/') }}" style="flex:1;font-family:monospace;background:#fff;">
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('tvh-server-url').value);this.textContent='Kopirano!';setTimeout(()=>this.textContent='Kopiraj',1500);">Kopiraj</button>
+      </div>
+    </div>
+
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">M3U Playlista (TVHeadend format)</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="tvh-m3u-url" readonly value="{{ request.host_url.rstrip('/') }}/playlist/channels.m3u" style="flex:1;font-family:monospace;background:#fff;">
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('tvh-m3u-url').value);this.textContent='Kopirano!';setTimeout(()=>this.textContent='Kopiraj',1500);">Kopiraj</button>
+      </div>
+    </div>
+
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">XMLTV EPG adresa</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="tvh-epg-url" readonly value="{{ request.host_url.rstrip('/') }}/xmltv/channels" style="flex:1;font-family:monospace;background:#fff;">
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('tvh-epg-url').value);this.textContent='Kopirano!';setTimeout(()=>this.textContent='Kopiraj',1500);">Kopiraj</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin:18px 0;">
+    <div style="margin-top:20px;margin-bottom:20px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <h3 style="font-size:14px;color:#0f172a;margin:0;">Snimanje (DVR) — disk i putanja</h3>
+        <button type="button" onclick="loadDvrDisks()" style="padding:6px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;">Osvježi diskove</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <select id="dvrDiskSelect" onchange="if(this.value){document.getElementById('dvrPathInput').value=this.value;}" style="flex:1;min-width:220px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
+          <option value="">Učitavam diskove...</option>
+        </select>
+        <input id="dvrPathInput" type="text" placeholder="/mnt/usb/recordings" style="flex:1;min-width:220px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        <button type="button" onclick="saveDvrPath()" style="padding:8px 14px;border:none;background:#0f172a;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;">Spremi putanju</button>
+      </div>
+      <div id="dvrDiskStatus" style="font-size:12px;color:#475569;"></div>
+    </div>
+    <script>
+      async function loadDvrDisks() {
+        const sel = document.getElementById("dvrDiskSelect");
+        const inp = document.getElementById("dvrPathInput");
+        const st = document.getElementById("dvrDiskStatus");
+        if (!sel || !inp || !st) return;
+        st.textContent = "Provjeravam diskove...";
+        try {
+          const r = await fetch("/api/dvr/disks");
+          const data = await r.json();
+          sel.innerHTML = "";
+          const disks = data.disks || [];
+          if (disks.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "Nema pronađenih diskova";
+            sel.appendChild(opt);
+          } else {
+            for (const d of disks) {
+              const opt = document.createElement("option");
+              opt.value = d.path;
+              const space = (d.free_gb !== null && d.total_gb !== null)
+                ? ` — slobodno ${d.free_gb} / ${d.total_gb} GB`
+                : "";
+              opt.textContent = `${d.label}${space} (${d.path})`;
+              if (d.path === data.current_path) opt.selected = true;
+              sel.appendChild(opt);
+            }
+          }
+          if (data.current_path) inp.value = data.current_path;
+          const active = disks.find(d => d.path === data.current_path);
+          if (active) {
+            st.style.color = "#15803d";
+            st.textContent = `Aktivna putanja: ${data.current_path} (slobodno ${active.free_gb} / ${active.total_gb} GB)`;
+          } else {
+            st.style.color = "#b45309";
+            st.textContent = `Aktivna putanja: ${data.current_path || "-"} (disk nije među trenutno montiranim USB/lokalnim diskovima)`;
+          }
+        } catch (e) {
+          st.style.color = "#b91c1c";
+          st.textContent = "Greška pri učitavanju diskova: " + e;
+        }
+      }
+
+      async function saveDvrPath() {
+        const inp = document.getElementById("dvrPathInput");
+        const st = document.getElementById("dvrDiskStatus");
+        const newPath = (inp.value || "").trim();
+        if (!newPath) return;
+        st.style.color = "#475569";
+        st.textContent = "Spremam putanju...";
+        try {
+          const r = await fetch("/api/dvr/path", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({path: newPath})
+          });
+          const data = await r.json();
+          if (!r.ok || !data.ok) {
+            st.style.color = "#b91c1c";
+            st.textContent = "Greška: " + (data.error || "Neuspješno spremanje");
+            return;
+          }
+          st.style.color = "#15803d";
+          st.textContent = `Spremljeno: ${data.path} (slobodno ${data.free_gb} / ${data.total_gb} GB)`;
+          loadDvrDisks();
+        } catch (e) {
+          st.style.color = "#b91c1c";
+          st.textContent = "Greška pri spremanju: " + e;
+        }
+      }
+
+      if (document.getElementById("dvrDiskSelect")) {
+        loadDvrDisks();
+      }
+    </script>
+
+    <h3 style="font-size:14px;color:#334155;margin-bottom:8px;">Brza provjera API ruta</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <a href="/api/serverinfo" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">/api/serverinfo</a>
+      <a href="/api/channeltag/list" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">/api/channeltag/list</a>
+      <a href="/api/channel/grid" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">/api/channel/grid</a>
+      <a href="/playlist/channels.m3u" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">channels.m3u</a>
+      <a href="/xmltv/channels" target="_blank" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">xmltv/channels</a>
+    </div>
   </div>
 </div>
 <div id="tab-users" class="tab-content card">
@@ -1883,7 +2016,9 @@ def inject_unread_messages():
 
 
 from plex_hdhr import plex_bp
+from tvh_sim import tvh_bp
 app.register_blueprint(plex_bp)
+app.register_blueprint(tvh_bp)
 
 
 from mag_portal import mag_bp
@@ -2001,4 +2136,5 @@ def backup_restore():
 
 
 if __name__ == "__main__":
+    init_db()
     app.run(host="0.0.0.0", port=8000, threaded=True)
