@@ -1079,8 +1079,50 @@ document.addEventListener('DOMContentLoaded', function() {
     </form>
   </div>
 </div>
-<div class="footer">&copy; 2026 mLinkTV &bull; Sva prava pridržana &bull; Miro</div>
+<div class="footer">&copy; 2026 mLinkTV &bull; Sva prava pridržana &bull; Miro
+  <div style="margin-top:20px; padding:16px; border:1px solid #334155; border-radius:10px; background:#0f172a;">
+    <h3 style="margin:0 0 12px 0; font-size:16px;">Upravljanje sustavom</h3>
+    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+      <button type="button" onclick="restartPanel()" style="background:#f59e0b; color:#fff; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:600;">
+        &#8635; Reboot panela
+      </button>
+      <button type="button" onclick="rebootServer()" style="background:#dc2626; color:#fff; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:600;">
+        &#9211; Reboot servera
+      </button>
+    </div>
+    <p id="system-action-status" style="margin:10px 0 0 0; font-size:13px; color:#94a3b8;"></p>
+  </div>
+</div>
 <script>
+
+async function restartPanel() {
+  if (!confirm("Sigurno želiš restartirati iptvpanel servis?")) return;
+  const el = document.getElementById("system-action-status");
+  el.textContent = "Šaljem naredbu za restart panela...";
+  try {
+    const r = await fetch("/admin/restart_panel", { method: "POST" });
+    const d = await r.json();
+    el.textContent = d.message || d.error || "Restart pokrenut.";
+    if (d.ok) setTimeout(() => location.reload(), 5000);
+  } catch (e) {
+    el.textContent = "Panel se ponovno pokreće, osvježavam...";
+    setTimeout(() => location.reload(), 5000);
+  }
+}
+
+async function rebootServer() {
+  if (!confirm("Sigurno želiš rebootati cijeli server? Svi servisi će biti nakratko nedostupni.")) return;
+  const el = document.getElementById("system-action-status");
+  el.textContent = "Šaljem naredbu za reboot servera...";
+  try {
+    const r = await fetch("/admin/reboot_server", { method: "POST" });
+    const d = await r.json();
+    el.textContent = d.message || d.error || "Reboot pokrenut.";
+  } catch (e) {
+    el.textContent = "Server se ponovno pokreće. Pričekaj 30-60 sekundi pa osvježi stranicu.";
+  }
+}
+
 document.addEventListener("DOMContentLoaded", function() {
   document.querySelectorAll(".tab-content table").forEach(function(tbl) {
     var inp = document.createElement("input");
@@ -2134,6 +2176,33 @@ def backup_restore():
     flash("Sigurnosna kopija je uspješno vraćena! Osvježite stranicu.", "success")
     return redirect(request.referrer or "/")
 
+
+
+@app.route("/admin/restart_panel", methods=["POST"])
+def admin_restart_panel():
+    import subprocess, threading, time
+    if not session.get("logged_in") and not session.get("admin"):
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+
+    def _restart():
+        time.sleep(1)
+        subprocess.Popen(["systemctl", "restart", "iptvpanel"])
+
+    threading.Thread(target=_restart, daemon=True).start()
+    return jsonify({"ok": True, "message": "Panel se ponovno pokreće..."})
+
+@app.route("/admin/reboot_server", methods=["POST"])
+def admin_reboot_server():
+    import subprocess, threading, time
+    if not session.get("logged_in") and not session.get("admin"):
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+
+    def _reboot():
+        time.sleep(1)
+        subprocess.Popen(["/sbin/reboot"])
+
+    threading.Thread(target=_reboot, daemon=True).start()
+    return jsonify({"ok": True, "message": "Server se ponovno pokreće..."})
 
 if __name__ == "__main__":
     init_db()
