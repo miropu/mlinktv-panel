@@ -870,6 +870,15 @@ TEMPLATE = """
     <input name="backup_url" placeholder="Backup izvor (URL)" style="width:28%;">
     <input name="logo" placeholder="Logo URL">
     <input name="tvg_id" placeholder="EPG tvg-id">
+    <select name="catchup_type" style="max-width:140px;">
+      <option value="">Catch-up: Nema</option>
+      <option value="default">default</option>
+      <option value="flussonic">flussonic</option>
+      <option value="xc">xc</option>
+      <option value="append">append</option>
+    </select>
+    <input name="catchup_days" type="number" min="0" max="30" value="0" placeholder="Dana" style="max-width:75px;">
+    <input name="catchup_source" placeholder="Catch-up URL (opcionalno)">
     <button type="submit">Dodaj kanal</button>
   </form>
   <table>
@@ -878,7 +887,7 @@ TEMPLATE = """
     <tr>
       <td>{{ ch.number }}</td>
       <td>{% if ch.logo %}<img class="logo" src="{{ ch.logo }}">{% endif %}</td>
-      <td><b>{{ ch.name }}</b></td><td>{{ ch.grp }}</td><td>{{ ch.tvg_id or '-' }}</td>
+      <td><b>{{ ch.name }}</b>{% if ch.catchup_days and ch.catchup_days > 0 %} <span style="display:inline-block;margin-left:6px;padding:1px 6px;font-size:11px;font-weight:600;border-radius:4px;background:#dbeafe;color:#1d4ed8;">Catch-up {{ ch.catchup_days }}d</span>{% endif %}</td><td>{{ ch.grp }}</td><td>{{ ch.tvg_id or '-' }}</td>
       <td>{% if ch.use_backup %}<span style="color:#facc15;">BACKUP</span>{% else %}<span style="color:#4ade80;">GLAVNI</span>{% endif %}{% if ch.backup_url %}<br><small>(ima backup)</small>{% endif %}</td>
       <td>
         {% if ch.backup_url %}<a class="btn btn-gray" href="/admin/channel/backup/{{ ch.id }}">Prebaci izvor</a>{% endif %}
@@ -1232,6 +1241,22 @@ EDIT_CHANNEL_TEMPLATE = """
       <input type="checkbox" name="use_backup" value="1" {% if ch.use_backup %}checked{% endif %}>
       Koristi BACKUP izvor umjesto glavnog
     </label>
+
+    <div style="margin-top:16px; padding:12px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc;">
+      <strong style="display:block; margin-bottom:8px; color:#1f2937;">Gledanje unazad (Catch-up)</strong>
+      <label style="margin-top:6px;">Tip catch-upa</label>
+      <select name="catchup_type">
+        <option value="" {% if not ch.catchup_type %}selected{% endif %}>Onemogućeno (nema)</option>
+        <option value="default" {% if ch.catchup_type == 'default' %}selected{% endif %}>default</option>
+        <option value="flussonic" {% if ch.catchup_type == 'flussonic' %}selected{% endif %}>flussonic</option>
+        <option value="xc" {% if ch.catchup_type == 'xc' %}selected{% endif %}>xc</option>
+        <option value="append" {% if ch.catchup_type == 'append' %}selected{% endif %}>append</option>
+      </select>
+      <label style="margin-top:10px;">Broj dana unazad</label>
+      <input type="number" name="catchup_days" min="0" max="30" value="{{ ch.catchup_days or 0 }}">
+      <label style="margin-top:10px;">Catch-up Source URL (opcionalno)</label>
+      <input type="text" name="catchup_source" value="{{ ch.catchup_source or '' }}" placeholder="https://...">
+    </div>
 
     <button type="submit">Spremi promjene</button>
     <a class="btn btn-gray" href="/admin">Odustani</a>
